@@ -1,0 +1,11 @@
+LubriStock SOTULUB — Comptes de démonstration
+
+Administrateur       admin@demo.tn
+Gestionnaire         gestion@demo.tn
+Magasinier           magasin@demo.tn
+Maintenance          maintenance@demo.tn
+
+Le mot de passe initial est la valeur de SEED_PASSWORD choisie dans le
+fichier .env local lors de la première initialisation de la base.
+Copier .env.example dans .env et définir ses propres secrets avant le lancement.
+Ne jamais publier de mot de passe ni le fichier .env sur GitHub.

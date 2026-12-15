@@ -1,0 +1,47 @@
+.entretien .onglets {
+  margin-bottom: var(--gap);
+}
+.entretien .barre .outil {
+  margin-left: 0;
+}
+.entretien .registre > header {
+  margin-bottom: 0;
+}
+.entretien td small {
+  display: block;
+}
+.entretien td small,
+.note-entretien {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.etat-entretien {
+  padding: 0.25rem 0.55rem;
+  display: inline-flex;
+  white-space: nowrap;
+  border-radius: 1rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--soft);
+  color: var(--deep);
+}
+.etat-entretien[data-retard='true'] {
+  background: #ffe4e6;
+  color: #912335;
+}
+.etat-entretien[data-proche='true'] {
+  background: #fff1d7;
+  color: #824400;
+}
+.suivi-entretien {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--field);
+  background: var(--mist);
+  margin-bottom: var(--espace);
+}
+.suivi-entretien section {
+  border-top: 1px solid var(--line);
+  padding-top: 0.6rem;
+}

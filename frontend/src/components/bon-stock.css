@@ -1,0 +1,123 @@
+.bon-stock {
+  font-size: 0.875rem;
+}
+.bon-stock > header:not(.entete-document),
+.total-bon {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+.bon-stock h3,
+.total-bon strong {
+  color: var(--deep);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.bon-stock small {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.donnees-bon {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+}
+.lignes-bon {
+  margin: 0.6rem 0;
+  border: 1px solid var(--line);
+  border-radius: var(--field);
+  overflow: hidden;
+}
+.lignes-bon > div {
+  display: grid;
+  grid-template-columns: 1.3fr 1.1fr 1fr 1fr;
+  gap: 0.4rem;
+  padding: 0.55rem;
+}
+.entete-bon {
+  background: var(--mist);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.lignes-bon > div + div {
+  border-top: 1px solid var(--line);
+}
+.lignes-bon > div > span:nth-last-child(-n + 2) {
+  text-align: right;
+}
+.bon-stock .pagination {
+  flex-wrap: nowrap;
+  gap: 0.1rem;
+  margin-right: auto;
+}
+.bon-stock .pagination small {
+  white-space: nowrap;
+}
+@media screen {
+  .visas-bon,
+  .lignes-bon > .autre-bon {
+    display: none;
+  }
+}
+@media screen and (max-width: 640px) {
+  .donnees-bon,
+  .lignes-bon > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lignes-bon > .entete-bon {
+    display: none;
+  }
+  .lignes-bon > div > span:nth-last-child(-n + 2) {
+    text-align: left;
+  }
+  .lignes-bon > div > span:last-child:before {
+    content: 'Prix unitaire · ';
+    color: var(--muted);
+  }
+  .donnees-bon {
+    margin: 0.5rem 0;
+    gap: 0.3rem;
+  }
+  .bon-stock h3 {
+    font-size: 0.95rem;
+  }
+  .bon-stock .pied-modal {
+    gap: 0.25rem;
+  }
+}
+@media print {
+  .bon-stock {
+    color: #0c1930;
+    font-size: 10pt;
+    background: white;
+    padding: 4mm;
+  }
+  .bon-stock h3 {
+    font-size: 15pt;
+  }
+  .bon-stock .donnees-bon {
+    margin: 7mm 0;
+  }
+  .bon-stock .lignes-bon {
+    margin: 4mm 0;
+  }
+  .bon-stock .lignes-bon > div {
+    break-inside: avoid;
+    padding: 3mm;
+  }
+  .visas-bon {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 18mm;
+    break-inside: avoid;
+  }
+  .visas-bon > div {
+    width: 40%;
+    border-top: 1px solid;
+    padding-block: 3mm 15mm;
+  }
+}

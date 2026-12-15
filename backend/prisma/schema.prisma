@@ -1,0 +1,418 @@
+// Database schema. Quantities are always stored in the product base unit (L or KG).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  GESTIONNAIRE_STOCK
+  MAGASINIER
+  MAINTENANCE
+}
+
+enum UniteBase {
+  L
+  KG
+}
+
+enum Categorie {
+  HUILE_MOTEUR
+  HUILE_HYDRAULIQUE
+  HUILE_ENGRENAGE
+  GRAISSE
+  FLUIDE_DE_COUPE
+  HUILE_DE_BASE
+  AUTRE
+}
+
+enum TypeBase {
+  MINERALE
+  SEMI_SYNTHETIQUE
+  SYNTHETIQUE
+}
+
+enum TypeGrade {
+  ISO_VG
+  SAE
+  NLGI
+  AUCUN
+}
+
+enum TypeMouvement {
+  ENTREE
+  SORTIE
+  TRANSFERT
+  RETOUR
+  AJUSTEMENT_INVENTAIRE
+}
+
+enum StatutInventaire {
+  BROUILLON
+  SOUMIS
+  VALIDE
+  ANNULE
+}
+
+
+model Utilisateur {
+  id                Int      @id @default(autoincrement())
+  email             String   @unique
+  nom               String
+  mot_de_passe_hash String
+  session_version   Int      @default(0)
+  role              Role
+  actif             Boolean  @default(true)
+  created_at        DateTime @default(now())
+  mouvements        Mouvement[]
+  inventaires_crees Inventaire[] @relation("createur")
+  inventaires_valides Inventaire[] @relation("valideur")
+  commandes         Commande[] @relation("acheteur")
+  annulations       Commande[] @relation("annulation")
+  devis_saisis      Devis[] @relation("saisie_devis")
+  devis_traites     Devis[] @relation("decision_devis")
+  demandes          Demande[]
+  actions_demandes  ActionDemande[]
+  planifications Intervention[] @relation("planifie")
+  clotures Intervention[] @relation("cloture")
+}
+
+model Journal {
+  id          Int      @id @default(autoincrement())
+  date        DateTime @default(now())
+  acteur_id   Int?
+  acteur      String
+  role        Role?
+  domaine     String
+  action      String
+  cible_id    Int?
+  cible       String
+  avant       Json?
+  apres       Json?
+
+  @@index([date, id])
+  @@index([acteur_id, date])
+  @@index([domaine, date])
+}
+
+model Fournisseur {
+  id                   Int     @id @default(autoincrement())
+  nom                  String  @unique
+  contact              String?
+  telephone            String?
+  email                String?
+  adresse              String?
+  delai_livraison_jours Int    @default(7)
+  produits             Produit[]
+  lots                 Lot[]
+  commandes            Commande[]
+  devis                Devis[]
+}
+
+model Produit {
+  id             Int       @id @default(autoincrement())
+  code           String    @unique
+  designation    String
+  marque         String
+  categorie      Categorie
+  type_base      TypeBase
+  type_grade     TypeGrade
+  grade          String?
+  unite_base     UniteBase
+  seuil_alerte   Decimal   @db.Decimal(14, 3)
+  stock_securite Decimal   @db.Decimal(14, 3)
+  stock_cible    Decimal   @db.Decimal(14, 3)
+  prix_unitaire  Decimal   @db.Decimal(12, 3)
+  fds_url        String?
+  fds_revision   DateTime? @db.Date
+  ft_url         String?
+  actif          Boolean   @default(true)
+  fournisseur_id Int?
+  fournisseur    Fournisseur? @relation(fields: [fournisseur_id], references: [id])
+  lots           Lot[]
+  mouvements     Mouvement[]
+
+  @@index([categorie])
+  commandes      Commande[]
+  devis          Devis[]
+  demandes       Demande[]
+  interventions Intervention[]
+}
+
+model Conditionnement {
+  id         Int       @id @default(autoincrement())
+  libelle    String    @unique
+  unite_base UniteBase
+  contenance Decimal   @db.Decimal(14, 3)
+  vrac       Boolean   @default(false)
+  stocks     Stock[]
+  mouvements Mouvement[]
+}
+
+model Emplacement {
+  id       Int     @id @default(autoincrement())
+  code     String  @unique
+  depot    String
+  zone     String
+  rack     String
+  capacite Decimal @db.Decimal(14, 3)
+  stocks   Stock[]
+  mouvements_source Mouvement[] @relation("source")
+  mouvements_dest   Mouvement[] @relation("destination")
+}
+
+model Equipement {
+  id      Int    @id @default(autoincrement())
+  code    String @unique
+  nom     String
+  atelier String
+  version Int @default(1)
+  interventions Intervention[]
+  demandes Demande[]
+  mouvements Mouvement[]
+}
+
+model Lot {
+  id               Int       @id @default(autoincrement())
+  produit_id       Int
+  numero_lot       String
+  date_fabrication DateTime? @db.Date
+  dluo             DateTime? @db.Date
+  date_reception   DateTime  @default(now())
+  prix_unitaire    Decimal   @db.Decimal(21, 12)
+  fournisseur_id   Int?
+  produit          Produit   @relation(fields: [produit_id], references: [id])
+  fournisseur      Fournisseur? @relation(fields: [fournisseur_id], references: [id])
+  stocks           Stock[]
+  mouvements       Mouvement[]
+
+  @@unique([produit_id, numero_lot])
+  @@index([dluo])
+}
+
+// Physical stock = nb_pleins * contenance + quantite_entamee (opened containers / bulk).
+model Stock {
+  id                 Int     @id @default(autoincrement())
+  lot_id             Int
+  emplacement_id     Int
+  conditionnement_id Int
+  nb_pleins          Int     @default(0)
+  quantite_entamee   Decimal @default(0) @db.Decimal(14, 3)
+  lot                Lot             @relation(fields: [lot_id], references: [id])
+  emplacement        Emplacement     @relation(fields: [emplacement_id], references: [id])
+  conditionnement    Conditionnement @relation(fields: [conditionnement_id], references: [id])
+  lignes_inventaire  LigneInventaire[]
+  reservations Reservation[]
+  version            Int @default(0)
+
+  @@unique([lot_id, emplacement_id, conditionnement_id])
+  @@index([emplacement_id])
+}
+
+// Append-only ledger. A source removes stock, a destination adds stock.
+model Mouvement {
+  id                 Int           @id @default(autoincrement())
+  reference          String
+  type               TypeMouvement
+  produit_id         Int
+  lot_id             Int
+  conditionnement_id Int
+  quantite           Decimal       @db.Decimal(14, 3)
+  source_id          Int?
+  destination_id     Int?
+  equipement_id      Int?
+  demandeur          String?
+  document_ref       String?
+  motif              String?
+  derogation_fefo    Boolean       @default(false)
+  prix_unitaire      Decimal       @db.Decimal(21, 12)
+  commande_id        Int?
+  commande           Commande?     @relation(fields: [commande_id], references: [id], onDelete: Restrict)
+  utilisateur_id     Int
+  created_at         DateTime      @default(now())
+  produit            Produit         @relation(fields: [produit_id], references: [id])
+  lot                Lot             @relation(fields: [lot_id], references: [id])
+  conditionnement    Conditionnement @relation(fields: [conditionnement_id], references: [id])
+  source             Emplacement?    @relation("source", fields: [source_id], references: [id])
+  destination        Emplacement?    @relation("destination", fields: [destination_id], references: [id])
+  equipement         Equipement?     @relation(fields: [equipement_id], references: [id])
+  utilisateur        Utilisateur     @relation(fields: [utilisateur_id], references: [id])
+
+  @@index([produit_id, created_at])
+  @@index([equipement_id])
+  @@index([reference])
+  @@index([commande_id])
+  @@index([type, document_ref])
+  demande_id Int?
+  demande Demande? @relation(fields: [demande_id], references: [id], onDelete: Restrict)
+  @@index([demande_id])
+}
+
+model Inventaire {
+  id            Int              @id @default(autoincrement())
+  libelle       String
+  statut        StatutInventaire @default(BROUILLON)
+  created_at    DateTime         @default(now())
+  valide_at     DateTime?
+  createur_id   Int
+  valideur_id   Int?
+  createur      Utilisateur      @relation("createur", fields: [createur_id], references: [id])
+  valideur      Utilisateur?     @relation("valideur", fields: [valideur_id], references: [id])
+  lignes        LigneInventaire[]
+}
+
+model LigneInventaire {
+  id               Int      @id @default(autoincrement())
+  inventaire_id    Int
+  stock_id         Int
+  theorique_pleins Int
+  version_stock    Int @default(0)
+  theorique_entame Decimal  @db.Decimal(14, 3)
+  compte_pleins    Int?
+  compte_entame    Decimal? @db.Decimal(14, 3)
+  inventaire       Inventaire @relation(fields: [inventaire_id], references: [id], onDelete: Cascade)
+  stock            Stock      @relation(fields: [stock_id], references: [id])
+
+  @@unique([inventaire_id, stock_id])
+}
+
+// Un bon interne porte sur un seul produit. Le solde découle des entrées liées.
+model Devis {
+  id Int @id @default(autoincrement())
+  reference String
+  produit_id Int
+  fournisseur_id Int
+  quantite Decimal @db.Decimal(14,3)
+  prix_unitaire Decimal @db.Decimal(12,3)
+  delai_jours Int
+  validite DateTime @db.Date
+  created_at DateTime @default(now())
+  createur_id Int
+  decision_at DateTime?
+  decideur_id Int?
+  motif_refus String?
+  produit Produit @relation(fields:[produit_id],references:[id],onDelete:Restrict)
+  fournisseur Fournisseur @relation(fields:[fournisseur_id],references:[id],onDelete:Restrict)
+  createur Utilisateur @relation("saisie_devis",fields:[createur_id],references:[id],onDelete:Restrict)
+  decideur Utilisateur? @relation("decision_devis",fields:[decideur_id],references:[id],onDelete:Restrict)
+  commande Commande?
+  @@unique([fournisseur_id,reference,produit_id])
+  @@index([produit_id])
+}
+
+model Commande {
+  id             Int       @id @default(autoincrement())
+  livraison_prevue DateTime? @db.Date
+  devis_id Int? @unique
+  devis Devis? @relation(fields:[devis_id],references:[id],onDelete:Restrict)
+  produit_id     Int
+  fournisseur_id Int
+  quantite       Decimal   @db.Decimal(14, 3)
+  prix_unitaire  Decimal   @db.Decimal(12, 3)
+  created_at     DateTime  @default(now())
+  createur_id    Int
+  annule_at      DateTime?
+  annule_par     Int?
+  produit        Produit @relation(fields: [produit_id], references: [id])
+  fournisseur    Fournisseur @relation(fields: [fournisseur_id], references: [id])
+  createur       Utilisateur @relation("acheteur", fields: [createur_id], references: [id])
+  annulation     Utilisateur? @relation("annulation", fields: [annule_par], references: [id])
+  receptions     Mouvement[]
+  @@index([produit_id])
+}
+
+enum EtatDemande {
+  EN_ATTENTE
+  APPROUVEE
+  PRETE
+  LIVREE
+  REFUSEE
+  ANNULEE
+}
+
+model Demande {
+  id Int @id @default(autoincrement())
+  produit_id Int
+  equipement_id Int
+  demandeur_id Int
+  quantite Decimal @db.Decimal(14, 3)
+  motif String
+  statut EtatDemande @default(EN_ATTENTE)
+  version Int @default(1)
+  vue_par_demandeur Boolean @default(true)
+  intervention_id Int?
+  intervention Intervention? @relation(fields:[intervention_id], references:[id], onDelete:Restrict)
+  @@index([intervention_id])
+  created_at DateTime @default(now())
+  produit Produit @relation(fields: [produit_id], references: [id])
+  equipement Equipement @relation(fields: [equipement_id], references: [id])
+  demandeur Utilisateur @relation(fields: [demandeur_id], references: [id])
+  historique ActionDemande[]
+  reservations Reservation[]
+  sorties Mouvement[]
+  @@index([demandeur_id, id])
+  @@index([statut, id])
+}
+
+// Les lignes restent consultables après remise ou annulation.
+// Seuls les statuts APPROUVEE et PRETE immobilisent le stock.
+model Reservation {
+  demande_id Int
+  stock_id Int
+  quantite Decimal @db.Decimal(14, 3)
+  demande Demande @relation(fields: [demande_id], references: [id])
+  stock Stock @relation(fields: [stock_id], references: [id])
+  @@id([demande_id, stock_id])
+  @@index([stock_id])
+}
+
+model ActionDemande {
+  id Int @id @default(autoincrement())
+  demande_id Int
+  auteur_id Int
+  statut EtatDemande
+  commentaire String?
+  created_at DateTime @default(now())
+  demande Demande @relation(fields: [demande_id], references: [id])
+  auteur Utilisateur @relation(fields: [auteur_id], references: [id])
+  @@index([demande_id, id])
+}
+
+enum OperationEntretien {
+  VIDANGE
+  GRAISSAGE
+}
+
+enum EtatEntretien {
+  PLANIFIEE
+  REALISEE
+  ANNULEE
+}
+
+model Intervention {
+  id Int @id @default(autoincrement())
+  equipement_id Int
+  produit_id Int
+  operation OperationEntretien
+  quantite Decimal @db.Decimal(14, 3)
+  echeance DateTime @db.Date
+  intervalle_jours Int?
+  statut EtatEntretien @default(PLANIFIEE)
+  createur_id Int
+  created_at DateTime @default(now())
+  cloture_id Int?
+  cloture_at DateTime?
+  commentaire String?
+  version Int @default(1)
+  equipement Equipement @relation(fields:[equipement_id], references:[id])
+  produit Produit @relation(fields:[produit_id], references:[id])
+  createur Utilisateur @relation("planifie", fields:[createur_id], references:[id])
+  cloture Utilisateur? @relation("cloture", fields:[cloture_id], references:[id])
+  demandes Demande[]
+  @@index([statut, echeance])
+  @@index([equipement_id, echeance])
+}

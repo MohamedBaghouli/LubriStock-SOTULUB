@@ -1,0 +1,124 @@
+.identification-lot {
+  display: grid;
+  grid-template-columns: minmax(22rem, 0.85fr) 1.3fr;
+  gap: var(--gap);
+}
+.etiquette-lot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36%;
+  align-items: center;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  font-size: 0.875rem;
+  background: #fff;
+  color: #0c1930;
+}
+.etiquette-lot svg {
+  width: 100%;
+  height: auto;
+}
+.entete-lot,
+.liens-fiches,
+.liens-fiches a {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.entete-lot {
+  font-size: 0.8rem;
+  color: #005b50;
+}
+.entete-lot img {
+  height: 2rem;
+  width: 2rem;
+  object-fit: contain;
+}
+.etiquette-lot h2 {
+  font-size: 1.15rem;
+  font-weight: 750;
+  margin-top: 0.4rem;
+}
+.informations-lot {
+  display: grid;
+  gap: 0.8rem;
+  align-content: center;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.informations-lot .fiche {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.liens-fiches {
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 0.65rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+@media (max-width: 1120px) {
+  .identification-lot {
+    grid-template-columns: 1fr;
+  }
+  .etiquette-lot svg {
+    max-width: 9rem;
+    justify-self: center;
+  }
+}
+@media (max-width: 490px) {
+  .informations-lot .fiche {
+    grid-template-columns: 1fr 1fr;
+  }
+  .etiquette-lot {
+    padding: 0.8rem;
+    font-size: 0.8rem;
+  }
+  .entete-lot {
+    font-size: 0.72rem;
+  }
+}
+@media print {
+  @page etiquette {
+    size: 100mm 60mm;
+    margin: 0;
+  }
+  body:has(.fiche-lot):not(:has(dialog[open])) {
+    page: etiquette;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body:has(.fiche-lot):not(:has(dialog[open]))
+    :not(.etiquette-lot, .etiquette-lot *):not(:has(.etiquette-lot)) {
+    display: none !important;
+  }
+  body:has(.fiche-lot):not(:has(dialog[open])) *:has(.etiquette-lot) {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    min-height: 0 !important;
+  }
+  .etiquette-lot.carte {
+    display: grid !important;
+    grid-template-columns: 56mm 36mm;
+    gap: 0;
+    padding: 3mm !important;
+    margin: 0 !important;
+    width: 100mm;
+    height: 60mm;
+    box-sizing: border-box;
+    box-shadow: none;
+    font-size: 9pt;
+    line-height: 1.3;
+  }
+  .etiquette-lot svg {
+    width: 36mm;
+    height: 36mm;
+    max-width: none;
+  }
+  .etiquette-lot h2 {
+    font-size: 13pt;
+  }
+}

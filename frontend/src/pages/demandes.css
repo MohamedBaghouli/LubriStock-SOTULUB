@@ -1,0 +1,112 @@
+.demandes .registre > header {
+  margin-bottom: 0;
+}
+.demandes .barre .outil {
+  margin-left: 0;
+}
+.demandes td small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.etat-demande {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 2rem;
+  white-space: nowrap;
+  background: var(--entete);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.etat-demande::before {
+  content: '';
+  border-radius: 50%;
+  width: 0.48rem;
+  height: 0.48rem;
+  background: currentColor;
+}
+.etat-demande[data-etat='EN_ATTENTE'] {
+  background: #fff1d7;
+  color: #824400;
+}
+.etat-demande[data-etat='APPROUVEE'] {
+  background: #e5efff;
+  color: #21518b;
+}
+.etat-demande[data-etat='PRETE'] {
+  background: var(--soft);
+  color: var(--deep);
+}
+.etat-demande[data-etat='LIVREE'] {
+  background: var(--action);
+  color: white;
+}
+.etat-demande[data-etat='REFUSEE'] {
+  background: #ffe4e6;
+  color: #912335;
+}
+.info-demande {
+  padding: 0.6rem 0.75rem;
+  background: var(--mist);
+  border-radius: var(--field);
+}
+.fiche-demande {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.fiche-demande header,
+.fiche-demande li,
+.fiche-demande h3,
+.ligne-reserve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.fiche-demande header,
+.ligne-reserve {
+  justify-content: space-between;
+}
+.fiche-demande header strong {
+  font-size: 1rem;
+}
+.fiche-demande dl {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: 1fr 1.4fr 1fr;
+}
+.fiche-demande dt,
+.fiche-demande time {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.fiche-demande h3 {
+  font-weight: 650;
+  color: var(--deep);
+}
+.fiche-demande li {
+  align-items: baseline;
+  padding-block: 0.25rem;
+  border-top: 1px solid var(--line);
+}
+.fiche-demande time {
+  min-width: 9rem;
+}
+.ligne-reserve {
+  font-size: 0.82rem;
+}
+@media (max-width: 639px) {
+  .fiche-demande dl {
+    grid-template-columns: 1fr;
+  }
+  .fiche-demande li {
+    gap: 0.15rem;
+  }
+  .fiche-demande time {
+    width: 100%;
+  }
+}

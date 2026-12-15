@@ -1,0 +1,105 @@
+.comparatif-achats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.comparatif-achats > div {
+  display: grid;
+  gap: 0.25rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+  overflow-wrap: anywhere;
+}
+.comparatif-achats strong {
+  font-size: clamp(1.05rem, 1.6vw, 1.5rem);
+  letter-spacing: -0.03em;
+}
+.comparatif-achats small {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.montant-achat {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 650;
+}
+.montant-achat span {
+  background: var(--teal);
+  height: 4px;
+  border-radius: 0.25rem;
+}
+@media screen {
+  .comparatif-achats > div:first-child {
+    background: #007566;
+    border-color: #007566;
+  }
+  .comparatif-achats > div:first-child :is(small, strong) {
+    color: white;
+  }
+}
+@media (max-width: 700px) {
+  .comparatif-achats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .comparatif-achats > div {
+    padding: 0.65rem;
+  }
+  .comparatif-achats > div:first-child {
+    grid-column: 1/-1;
+  }
+}
+@media screen and (max-width: 760px) {
+  .fenetre .champs:has([name='validite'], [name='livraison_prevue']) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.5rem;
+  }
+  .fenetre .champs:has([name='validite'], [name='livraison_prevue']) .libelle:has([name='produit_id']),
+  .fenetre .champs:has([name='livraison_prevue']) .libelle:has([name='fournisseur_id']) {
+    grid-column: 1/-1;
+  }
+  .fenetre .champs:has([name='validite'], [name='livraison_prevue']) input.champ {
+    min-width: 0;
+    padding-inline: 0.35rem;
+  }
+  .fenetre .champs:has([name='validite'], [name='livraison_prevue']) .libelle span {
+    font-size: 0.77rem;
+  }
+  .fenetre .champs:has([name='livraison_prevue']) p {
+    padding: 0;
+    font-size: 0.82rem;
+    align-self: center;
+  }
+  .barre.filtres-achats,
+  .barre.filtres-devis {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+  .barre:is(.filtres-achats, .filtres-devis) > :is(.champ, .btn) {
+    min-width: 0;
+    width: 100%;
+    padding-inline: 0.4rem;
+    font-size: 0.8rem;
+  }
+  .filtres-achats > :first-child,
+  .filtres-achats > :nth-child(2) {
+    grid-column: span 1;
+  }
+  .filtres-achats > :nth-child(2),
+  .filtres-devis > :nth-child(5) {
+    grid-column: span 2;
+  }
+}
+@media screen and (max-width: 380px) {
+  .fenetre:has([name='validite'], [name='livraison_prevue']) .pied-modal .btn {
+    padding-inline: 0.45rem;
+    font-size: 0.8rem;
+  }
+  .fenetre .champs:has([name='validite'], [name='livraison_prevue']) input[type='date'] {
+    font-size: 0.8rem;
+  }
+}

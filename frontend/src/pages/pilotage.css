@@ -1,0 +1,117 @@
+.mesures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+  margin-block: var(--gap);
+}
+.mesures > div {
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.65rem 0.85rem;
+  background: var(--mist);
+  border-radius: var(--field);
+  overflow-wrap: anywhere;
+}
+.mesures dt,
+.mesures span,
+.mesures small {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.mesures dd {
+  font-weight: 650;
+}
+.synthese > div {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+}
+.synthese > div:first-child {
+  background: var(--action);
+  border-color: var(--action);
+}
+.synthese > div:first-child :is(strong, span, small) {
+  color: white;
+}
+.synthese strong {
+  font-size: clamp(1.05rem, 1.55vw, 1.5rem);
+  letter-spacing: -0.03em;
+}
+.cout-atelier {
+  display: grid;
+  gap: 0.3rem;
+}
+.cout-atelier span {
+  display: block;
+  height: 4px;
+  border-radius: 1rem;
+  background: var(--teal);
+}
+@media (max-width: 720px) {
+  .mesures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .mesures > div {
+    padding: 0.45rem 0.6rem;
+  }
+  .mesures > div:first-child {
+    grid-column: 1/-1;
+  }
+}
+@media print {
+  .synthese > div:first-child {
+    background: transparent;
+  }
+  .synthese > div:first-child :is(strong, span, small) {
+    color: inherit;
+  }
+  .synthese > div {
+    box-shadow: none;
+  }
+}
+@media screen and (max-width: 720px) {
+  .barre.filtres-pilotage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .barre.filtres-pilotage > :is(.champ, .btn) {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 0.4rem;
+    font-size: 0.8rem;
+  }
+  .barre.filtres-pilotage:has(.outil) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .barre.filtres-pilotage:has(.outil) .champ {
+    grid-column: 1/-1;
+  }
+  .barre.filtres-pilotage .outil {
+    border: 1px solid var(--contour);
+    background: var(--paper);
+  }
+  dl.mesures {
+    margin-block: 0.5rem;
+    gap: 0.35rem;
+  }
+  dl.mesures > div {
+    gap: 0;
+    padding: 0.35rem 0.6rem;
+  }
+}
+@media screen and (max-height: 585px) and (max-width: 720px) {
+  dl.mesures {
+    grid-template-columns: 1fr;
+  }
+  dl.mesures > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.35rem;
+    padding: 0.18rem 0.4rem;
+  }
+}
