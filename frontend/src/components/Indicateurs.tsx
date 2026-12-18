@@ -1,3 +1,4 @@
+import { tr } from '../i18';
 import { ArrowUpRight, TriangleAlert } from 'lucide-react';
 export type Indicateur = { label: string; valeur: number | string; legende: string; href: string };
 export function Indicateurs({ kpis }: { kpis: Indicateur[] }) {
@@ -11,7 +12,7 @@ export function Indicateurs({ kpis }: { kpis: Indicateur[] }) {
           </header>
           <strong className="chiffre">{valeur}</strong>
           <small>
-            {legende === 'Sous le seuil' && <TriangleAlert size={17} />}
+            {legende === tr('Sous le seuil') && <TriangleAlert size={17} />}
             {legende}
           </small>
         </a>

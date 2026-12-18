@@ -1,9 +1,11 @@
+import { tr } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 import Tracabilite from './Tracabilite';
 import { Trash2 } from 'lucide-react';
 import { Modal } from '../components/Modal';
 import { useState } from 'react';
 import { api } from '../api';
-import { Badge, Recherche, Bouton, Carte, Champ, Erreur, Formulaire, Table } from '../components/ui';
+import { Badge, Bouton, Carte, Champ, Erreur, Formulaire, Table, cellule } from '../components/ui';
 import { jour, nombre, qte, useApi } from '../lib';
 import type { References, Stock, User } from '../types';
 
@@ -23,10 +25,10 @@ export default function Lots({
   const [selection, selectionner] = useState(lotId);
   const [filtreUnite, filtrerUnite] = useState(unite === 'L' || unite === 'KG' ? unite : '');
   const [recherche, setRecherche] = useState('');
-  const [statut, setStatut] = useState('');
+  const [statut, setStatut] = useState(new URLSearchParams(location.hash.split('?')[1]).get('etat') === 'EXPIRE_BIENTOT' ? 'EXPIRE_BIENTOT' : '');
   const [rebut, setRebut] = useState<Stock>();
   const [plan, setPlan] = useState(location.hash === '#/lots/plan');
-  const peutRebuter = user.role === 'ADMIN' || user.role === 'GESTIONNAIRE_STOCK';
+  const peutRebuter = user.role === 'GESTIONNAIRE_STOCK';
 
   const filtres = (stocks.data ?? []).filter(
     (s) =>
@@ -47,10 +49,10 @@ export default function Lots({
             setPlan(false);
           }}
         >
-          Suivi des lots
+          {tr("Suivi des lots")}
         </button>
         <button aria-pressed={trace !== undefined} onClick={() => (location.hash = '/lots/trace')}>
-          Traçabilité
+          {tr("Traçabilité")}
         </button>
         <button
           aria-pressed={plan}
@@ -59,7 +61,7 @@ export default function Lots({
             setPlan(true);
           }}
         >
-          Plan du dépôt
+          {tr("Plan du dépôt")}
         </button>
       </nav>
       <Erreur message={stocks.erreur || refs.erreur} />
@@ -67,52 +69,31 @@ export default function Lots({
         <Tracabilite trace={trace} stocks={stocks.data} />
       ) : !plan ? (
         <>
-          <section className="barre no-print">
-            <Recherche
-              nom="Lot, produit ou emplacement"
-              valeur={recherche}
-              modifier={(v) => {
-                selectionner(0);
-                setRecherche(v);
-              }}
-            />
-            <select
-              className="champ"
-              aria-label="État des lots"
-              value={statut}
-              onChange={(e) => setStatut(e.target.value)}
-            >
-              <option value="">Tous les états</option>
-              <option value="OK">Hors alerte</option>
-              <option value="EXPIRE_BIENTOT">Échéance sous 90 jours</option>
-              <option value="EXPIRE">Expirés</option>
-            </select>
-            <select
-              aria-label="Unité de stock"
-              className="champ"
-              value={filtreUnite}
-              onChange={(e) => filtrerUnite(e.target.value)}
-            >
-              <option value="">Toutes les unités</option>
-              <option value="L">Litres</option>
-              <option value="KG">Kilogrammes</option>
-            </select>
-            {!!selection && (
-              <a className="btn btn-2" href="#/lots">
-                Tous les lots
-              </a>
-            )}
-          </section>
+          <BarreFiltres
+            label={tr("Filtres et actions des lots")}
+            recherche={{ nom: tr('Lot, produit ou emplacement'), valeur: recherche, modifier: v => { selectionner(0); setRecherche(v); } }}
+            filtres={[
+              { label: tr('État des lots'), value: statut, onChange: setStatut, options: [
+                { value: '', label: tr('Tous les états') }, { value: 'OK', label: tr('Hors alerte') },
+                { value: 'EXPIRE_BIENTOT', label: tr('Échéance sous 90 jours') }, { value: 'EXPIRE', label: tr('Expirés') },
+              ] },
+              { label: tr('Unité de stock'), value: filtreUnite, onChange: filtrerUnite, options: [
+                { value: '', label: tr('Toutes les unités') }, { value: 'L', label: tr('Litres') }, { value: 'KG', label: tr('Kilogrammes') },
+              ] },
+            ]}
+            reinitialiser={recherche || statut || filtreUnite || selection ? () => { setRecherche(''); setStatut(''); filtrerUnite(''); selectionner(0); } : undefined}
+            actions={[!!selection && { label: tr('Tous les lots'), href: '#/lots' }]}
+          />
           <section className="carte registre">
             {rebut && (
-              <Modal compacte titre="Mise au rebut" icone={Trash2} fermer={() => setRebut(undefined)}>
+              <Modal compacte titre={tr("Mise au rebut")} icone={Trash2} fermer={() => setRebut(undefined)}>
                 <h3 className="mb-3 font-semibold">
                   {rebut.code} · {rebut.numero_lot} · {rebut.emplacement}
                 </h3>
                 <Formulaire
                   danger
                   key={rebut.id}
-                  bouton="Confirmer la mise au rebut"
+                  bouton={tr("Confirmer la mise au rebut")}
                   action={async (v) => {
                     const { reference } = await api<{ reference: string }>('/mouvements/rebut', 'POST', {
                       stock_id: rebut.id,
@@ -121,10 +102,10 @@ export default function Lots({
 
                     stocks.recharger();
                     setRebut(undefined);
-                    return 'Mise au rebut ' + reference + ' enregistrée.';
+                    return tr('Mise au rebut ') + reference + tr(' enregistrée.');
                   }}
                 >
-                  <Champ label={'Quantité sur ' + qte(rebut.libre, rebut.unite)}>
+                  <Champ label={tr('Quantité sur ') + qte(rebut.libre, rebut.unite)}>
                     <input
                       name="quantite"
                       required
@@ -135,7 +116,7 @@ export default function Lots({
                       max={rebut.libre}
                     />
                   </Champ>
-                  <Champ label="Motif">
+                  <Champ label={tr("Motif")}>
                     <input className="champ" name="motif" required />
                   </Champ>
                 </Formulaire>
@@ -145,34 +126,34 @@ export default function Lots({
               key={recherche + statut + filtreUnite + selection}
               attente={!stocks.data && !stocks.erreur}
               colonnes={[
-                'Produit',
-                'Lot',
+                tr('Produit'),
+                tr('Lot'),
                 'DLUO',
-                'Emplacement',
-                'Conditionnement',
-                'Pleins',
-                'Entamé / vrac',
-                'Total',
-                'État',
+                tr('Emplacement'),
+                tr('Conditionnement'),
+                tr('Pleins'),
+                tr('Entamé / vrac'),
+                tr('Total'),
+                tr('État'),
                 '',
               ]}
               lignes={filtres.map((s) => [
                 s.designation,
-                <a className="lien" href={'#/lots/trace/' + s.lot_id}>
+                cellule(s.numero_lot, <a className="lien" href={'#/lots/trace/' + s.lot_id}>
                   {s.numero_lot}
-                </a>,
-                jour(s.dluo),
+                </a>),
+                cellule(s.dluo, jour(s.dluo)),
                 s.emplacement,
                 s.conditionnement,
                 s.vrac ? '—' : s.nb_pleins,
-                qte(s.quantite_entamee, s.unite),
-                <>
+                cellule(s.quantite_entamee, qte(s.quantite_entamee, s.unite)),
+                cellule(s.quantite, <>
                   {qte(s.quantite, s.unite)}
                   {s.reserve > 0 && (
-                    <div className="text-xs text-slate-400">Réservé · {qte(s.reserve, s.unite)}</div>
+                    <div className="text-xs text-slate-400">{tr("Réservé ·")} {qte(s.reserve, s.unite)}</div>
                   )}
-                </>,
-                <Badge statut={s.statut} />,
+                </>),
+                cellule(s.statut, <Badge statut={s.statut} />),
                 peutRebuter && (
                   <Bouton
                     secondaire
@@ -181,7 +162,7 @@ export default function Lots({
                       setRebut(s);
                     }}
                   >
-                    Rebut
+                    {tr("Rebut")}
                   </Bouton>
                 ),
               ])}
@@ -189,7 +170,7 @@ export default function Lots({
           </section>
         </>
       ) : (
-        <Carte titre="Plan du dépôt (capacité en L ou kg équivalent)">
+        <Carte titre={tr("Plan du dépôt (capacité en L ou kg équivalent)")}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {refs.data?.emplacements.map((e) => {
               const ici = (stocks.data ?? []).filter((s) => s.emplacement_id === e.id);

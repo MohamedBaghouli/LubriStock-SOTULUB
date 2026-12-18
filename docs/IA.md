@@ -11,9 +11,12 @@ Dans **Intelligence artificielle**, LubriStock estime si le stock libre d’un p
 
 | Profil | Analyse et prédictions | Simulations, achats conseillés et performance | Réentraînement |
 |---|---|---|---|
-| Administrateur | Oui | Oui | Oui |
+| Administrateur | Oui | Conseils et performance en lecture, sans simulation | Oui |
 | Gestionnaire | Oui | Oui | Non |
-| Magasinier et maintenance | Oui | Non | Non |
+| Maintenance | Non | Non | Non |
+| Magasinier | Non | Non | Non |
+
+Le magasinier et le technicien de maintenance conservent les alertes de seuil et de péremption dans la vue du stock. Ces alertes reposent sur les quantités et les dates des lots, sans appel au modèle.
 
 Express contrôle les autorisations. Le service Python reste interne au réseau Docker. Les routes authentifiées sont `GET /api/ia/risques`, `POST /api/ia/simuler`, `GET /api/ia/performance` et `POST /api/ia/entrainer`.
 

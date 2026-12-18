@@ -1,6 +1,17 @@
 import { JOUR } from './calendrier';
 import { depuisMilli, versMilli } from './stock';
 
+// Les six jours avant la période alimentent uniquement la première moyenne mobile.
+export function coutsJournaliers(lignes: { jour: number; cout: number }[], debut: number, fin: number) {
+  const jours = Array<number>(fin - debut + 7).fill(0);
+  for (const ligne of lignes) jours[ligne.jour - debut + 6] += ligne.cout;
+  return jours.slice(6).map((cout, i) => ({
+    date: new Date((debut + i) * JOUR),
+    cout,
+    moyenne: jours.slice(i, i + 7).reduce((s, c) => s + c, 0) / 7,
+  }));
+}
+
 type Parametres = {
   libre: number;
   seuil_alerte: number;

@@ -42,7 +42,7 @@
 }
 .etat-demande[data-etat='LIVREE'] {
   background: var(--action);
-  color: white;
+  color: var(--sur-action);
 }
 .etat-demande[data-etat='REFUSEE'] {
   background: #ffe4e6;

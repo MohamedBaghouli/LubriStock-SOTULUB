@@ -1,3 +1,4 @@
+import { exigerActif } from './archives';
 // Every stock change goes through this file: one transaction, product row locked,
 // stock updated and an immutable movement written together.
 import { Prisma, TypeMouvement } from '@prisma/client';
@@ -64,11 +65,12 @@ async function valoriserAjout(tx: Tx, lotId: number, ajoutMilli: number, prix: P
 export type Reception = {
   produit_id: number; fournisseur_id: number; bon_livraison: string; numero_lot: string;
   date_fabrication?: Date; dluo?: Date; conditionnement_id: number; emplacement_id: number;
-  nombre?: number; quantite?: number; prix_unitaire?: number; commande_id?: number;
+  nombre?: number; quantite?: number; prix_unitaire?: number; commande_id?: number; motif?: string;
 };
 
 export const receptionner = (d: Reception, ctx: Contexte) => operation(ctx.userId, async (tx) => {
   await verrouiller(tx, d.produit_id);
+  await exigerActif(tx,'Fournisseur',d.fournisseur_id);
   const produit = await tx.produit.findUniqueOrThrow({ where: { id: d.produit_id } });
   if (!produit.actif) throw new ErreurMetier('Produit désactivé');
   const cond = await tx.conditionnement.findUniqueOrThrow({ where: { id: d.conditionnement_id } });
@@ -114,7 +116,7 @@ export const receptionner = (d: Reception, ctx: Contexte) => operation(ctx.userI
   const ref = await reference(tx, 'BR', ctx.date);
   await tx.mouvement.create({ data: {
     reference: ref, type: 'ENTREE', produit_id: produit.id, lot_id: lot.id, conditionnement_id: cond.id,
-    quantite: depuisMilli(quantite), destination_id: d.emplacement_id, document_ref: d.bon_livraison,
+    quantite: depuisMilli(quantite), destination_id: d.emplacement_id, document_ref: d.bon_livraison, motif: d.motif,
     prix_unitaire: prix, commande_id: d.commande_id, utilisateur_id: ctx.userId, created_at: ctx.date,
   } });
   return { reference: ref };
@@ -140,12 +142,13 @@ export async function proposerSortie(produitId: number, quantite: number) {
 }
 
 export type Sortie = {
-  produit_id: number; quantite: number; equipement_id: number; demandeur: string;
+  produit_id: number; quantite: number; equipement_id: number; demandeur: string; motif?: string;
   lignes?: { stock_id: number; quantite: number }[]; motif_derogation?: string; confirmer_fefo?: boolean;
 };
 
 export const sortir = (d: Sortie, ctx: Contexte & { peutDeroger: boolean }) => operation(ctx.userId, async (tx) => {
   await verrouiller(tx, d.produit_id);
+  await exigerActif(tx,'Equipement',d.equipement_id);
   const stocks = await stocksProduit(tx, d.produit_id);
   const quantite = versMilli(d.quantite);
 
@@ -187,7 +190,7 @@ export async function enregistrerSortie(tx: Tx, d: Sortie, ctx: Contexte,
       reference: ref, type: 'SORTIE', produit_id: d.produit_id, lot_id: s.lot_id, conditionnement_id: s.conditionnement_id,
       quantite: depuisMilli(a.quantite), source_id: s.emplacement_id, equipement_id: d.equipement_id, demandeur: d.demandeur,
       demande_id: demande?.id, document_ref: demande?.reference,
-      motif: derogation ? d.motif_derogation : undefined, derogation_fefo: derogation,
+      motif: derogation ? [d.motif, d.motif_derogation].filter(Boolean).join(' · ') : d.motif, derogation_fefo: derogation,
       prix_unitaire: s.lot.prix_unitaire, utilisateur_id: ctx.userId, created_at: ctx.date,
     } });
   }
@@ -225,6 +228,8 @@ export const retourner = (d: { mouvement_id: number; emplacement_id: number; qua
     const origine = await tx.mouvement.findUniqueOrThrow({ where: { id: d.mouvement_id } });
     if (origine.type !== 'SORTIE') throw new ErreurMetier('Un retour doit se rapporter à une sortie');
     await verrouiller(tx, origine.produit_id);
+    const produit = await tx.produit.findUniqueOrThrow({ where:{id:origine.produit_id} });
+    if (!produit.actif) throw new ErreurMetier('Produit désactivé.',409);
     // A return line is linked to its exit by "<exit reference>/<movement id>".
     const lien = `${origine.reference}/${origine.id}`;
     const deja = await tx.mouvement.aggregate({ where: { type: 'RETOUR', document_ref: lien }, _sum: { quantite: true } });
@@ -266,12 +271,33 @@ export const rebuter = (d: { stock_id: number; quantite: number; motif: string }
 });
 
 /** Approval of a physical count. Refused if stock moved after the counting sheet was created. */
-export const validerInventaire = (id: number, ctx: Contexte) => operation(ctx.userId, async (tx) => {
+export async function aCompte(tx: Tx, id: number, acteur: number) {
+  // Le journal conserve les saisies, y compris après réouverture ou changement de rôle.
+  const [ligne] = await tx.$queryRaw<{ present: boolean }[]>`SELECT EXISTS (
+    SELECT 1 FROM "Journal" j WHERE j.acteur_id = ${acteur} AND (
+      (j.domaine = 'LigneInventaire' AND j.cible_id IN
+        (SELECT id FROM "LigneInventaire" WHERE inventaire_id = ${id}))
+      OR (j.domaine = 'Inventaire' AND j.cible_id = ${id} AND j.apres->>'statut' = 'SOUMIS')
+    )
+  ) AS present`;
+  return ligne.present;
+}
+
+export const validerInventaire = (id: number, ctx: Contexte & { motif?: string }) => operation(ctx.userId, async (tx) => {
   // Conditional update first: only one concurrent approval can succeed (rolled back on error).
   const pris = await tx.inventaire.updateMany({
     where: { id, statut: 'SOUMIS' }, data: { statut: 'VALIDE', valideur_id: ctx.userId, valide_at: new Date() },
   });
   if (pris.count !== 1) throw new ErreurMetier("Seul un inventaire soumis peut être validé", 409);
+  if (await aCompte(tx, id, ctx.userId))
+    throw new ErreurMetier('Un autre responsable doit valider votre comptage.', 403);
+  if (ctx.motif) {
+    const auteur = await tx.utilisateur.findUniqueOrThrow({ where: { id: ctx.userId } });
+    await tx.journal.create({ data: {
+      acteur_id: auteur.id, acteur: auteur.nom, role: auteur.role, domaine: 'Inventaire',
+      action: 'Validation exceptionnelle', cible_id: id, cible: 'Inventaire n°' + id, apres: { motif: ctx.motif },
+    } });
+  }
   // Même ordre pour tous les inventaires : produits, puis emplacements, par ID.
   await tx.$queryRaw`SELECT p.id FROM "Produit" p WHERE p.id IN (
     SELECT l.produit_id FROM "LigneInventaire" i JOIN "Stock" s ON i.stock_id = s.id

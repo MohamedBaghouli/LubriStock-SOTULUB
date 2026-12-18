@@ -1,6 +1,6 @@
 import type { EtatDemande, Role } from '@prisma/client';
 import { prisma } from '../db';
-import { aujourdHui } from '../domain/calendrier';
+import { aujourdHui, plageDuJour } from '../domain/calendrier';
 import { filtreDemandes, referenceDemande } from './demandes';
 import { detailCommande, resumeCommande } from './commandes';
 import { listerProduits, listerStocks } from './catalogue';
@@ -12,6 +12,12 @@ async function demandes(user: Acteur) {
   const where = filtreDemandes(user);
   const etats: EtatDemande[] = user.role === 'MAGASINIER' ? ['APPROUVEE', 'PRETE'] : ['EN_ATTENTE'];
   const personnelles = user.role === 'MAINTENANCE';
+  if (personnelles) {
+    const archives = await prisma.archive.findMany({
+      where: { module: 'Demande', personne_id: user.id, restauree_le: null }, select: { source_id: true },
+    });
+    where.id = { notIn: archives.map(a => a.source_id) };
+  }
   const [groupes, lignes] = await Promise.all([
     prisma.demande.groupBy({ by: ['statut'], where, _count: true }),
     prisma.demande.findMany({
@@ -67,6 +73,7 @@ async function planning() {
       },
     }),
     prisma.equipement.findMany({
+      where: { actif: true },
       take: limite,
       orderBy: { code: 'asc' },
       select: { id: true, code: true, nom: true, atelier: true },
@@ -84,6 +91,7 @@ async function livraisons() {
   const ouvertes = commandes.map(resumeCommande).filter((c) => c.reste > 0);
   return {
     total: ouvertes.length,
+    retards: ouvertes.filter(c => (c.retard ?? 0) > 0).length,
     lignes: ouvertes.slice(0, limite).map((c) => ({
       id: c.id,
       produit: c.produit.designation,
@@ -119,24 +127,29 @@ export async function priorites(user: Acteur) {
     const [mesDemandes, entretien] = await Promise.all([file, planning()]);
     return { role, demandes: mesDemandes, entretien };
   }
+  const stocks = listerStocks();
+  const produitsActifs = listerProduits(stocks).then(lignes => lignes.filter(p => p.actif));
   const gestion = role !== 'MAGASINIER';
   const inventaires = prisma.inventaire.count({ where: { statut: gestion ? 'SOUMIS' : 'BROUILLON' } });
   if (role === 'ADMIN') {
-    const [demandes, comptages, comptes, mouvements, stocks] = await Promise.all([
+    const [demandes, comptages, comptes, mouvements, lots, produits, totalComptes, connexions] = await Promise.all([
       file,
       inventaires,
       prisma.utilisateur.groupBy({ by: ['role'], where: { actif: true }, _count: true }),
       activite(),
-      listerStocks(),
+      stocks, produitsActifs, prisma.utilisateur.count(),
+      prisma.journal.findMany({ where: { domaine: 'Connexion', action: 'Connexion réussie' },
+        orderBy: { id: 'desc' }, take: limite, select: { id: true, acteur: true, date: true, acteur_id: true } }),
     ]);
-    return { role, demandes, comptages, comptes, mouvements, valeur: stocks.reduce((n, s) => n + s.valeur, 0) };
+    return { role, demandes, comptages, comptes, mouvements, totalComptes, connexions,
+      alertes: produits.filter(p => p.niveau !== 'OK').length, valeur: lots.reduce((n, s) => n + s.valeur, 0) };
   }
   if (role === 'GESTIONNAIRE_STOCK') {
     const [demandes, comptages, commandes, produits] = await Promise.all([
       file,
       inventaires,
       livraisons(),
-      listerProduits(),
+      produitsActifs,
     ]);
     const alertes = produits
       .filter((p) => p.actif && p.niveau !== 'OK')
@@ -146,6 +159,8 @@ export async function priorites(user: Acteur) {
       demandes,
       comptages,
       commandes,
+      valeur: (await stocks).reduce((n, s) => n + s.valeur, 0),
+      ruptures: produits.filter(p => p.quantite === 0).length,
       alertes: {
         total: alertes.length,
         lignes: alertes
@@ -162,11 +177,21 @@ export async function priorites(user: Acteur) {
       },
     };
   }
-  const [aServir, comptages, commandes, mouvements] = await Promise.all([
+  const [aServir, comptages, commandes, mouvements, produits, lots, bons] = await Promise.all([
     file,
     inventaires,
     livraisons(),
-    activite(),
+    activite(), produitsActifs, stocks,
+    prisma.mouvement.groupBy({ by: ['type', 'reference'], where: {
+      type: { in: ['ENTREE', 'SORTIE'] },
+      created_at: plageDuJour(),
+    } }),
   ]);
-  return { role, demandes: aServir, comptages, commandes, mouvements };
+  return { role, demandes: aServir, comptages, commandes, mouvements,
+    ruptures: produits.filter(p => p.quantite === 0).length,
+    alertes: produits.filter(p => p.niveau !== 'OK').length,
+    echeances: new Set(lots.filter(l => l.statut === 'EXPIRE_BIENTOT').map(l => l.lot_id)).size,
+    receptions: bons.filter(b => b.type === 'ENTREE').length,
+    sorties: bons.filter(b => b.type === 'SORTIE').length,
+  };
 }

@@ -15,8 +15,12 @@ export async function api<T = unknown>(chemin: string, methode = 'GET', corps?: 
   });
   const data = await r.json().catch(() => null);
   if (!r.ok) {
+    if (data?.code === 'MOT_DE_PASSE_A_CHANGER') location.reload();
     if (r.status === 401 && t && t === jeton.lire()) { jeton.effacer(); location.reload(); }
     throw new Error(data?.message ?? `Erreur ${r.status}`);
+  }
+  if (methode !== 'GET' && !chemin.startsWith('/auth/')) {
+    window.dispatchEvent(new Event('notifications-modifiees'));
   }
   return data as T;
 }

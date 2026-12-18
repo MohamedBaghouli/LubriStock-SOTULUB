@@ -1,11 +1,12 @@
+import type { Prisma } from '@prisma/client';
 // Read models: stock rows with status, and per-product totals with alert level.
 import { reservationsActives, reserveMilli } from './reservations';
 import { prisma } from '../db';
 import { total, versMilli, depuisMilli } from '../domain/stock';
 import { statutDluo, joursRestants, niveauStock } from '../domain/fefo';
 
-export async function listerStocks() {
-  const rows = await prisma.stock.findMany({
+export async function listerStocks(db: Prisma.TransactionClient = prisma) {
+  const rows = await db.stock.findMany({
     include: { lot: { include: { produit: true } }, emplacement: true, conditionnement: true, reservations: reservationsActives },
   });
   return rows
@@ -29,9 +30,9 @@ export async function listerStocks() {
 }
 
 /** Thresholds are compared with USABLE stock: expired quantities do not count. */
-export async function listerProduits(stockDisponible = listerStocks()) {
+export async function listerProduits(stockDisponible = listerStocks(), db: Prisma.TransactionClient = prisma) {
   const [produits, stocks] = await Promise.all([
-    prisma.produit.findMany({ include: { fournisseur: true }, orderBy: { code: 'asc' } }),
+    db.produit.findMany({ include: { fournisseur: true }, orderBy: { code: 'asc' } }),
     stockDisponible,
   ]);
   const parProduit = new Map<number, typeof stocks>();

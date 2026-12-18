@@ -1,3 +1,5 @@
+import { tr } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Undo2 } from 'lucide-react';
 import { Modal } from '../components/Modal';
 import BonStock from '../components/BonStock';
@@ -5,11 +7,11 @@ import { DetailMouvement, typeMouvement } from '../components/DetailMouvement';
 import { useRef, useState } from 'react';
 import type { Commande } from '../types';
 import { api } from '../api';
-import { Bouton, Recherche, Champ, Erreur, Formulaire, Table } from '../components/ui';
+import { Bouton, Champ, Erreur, Formulaire, Table, cellule } from '../components/ui';
 import { jour, qte, unite, useApi } from '../lib';
 import type { Fournisseur, Mouvement, Produit, References, Stock, User } from '../types';
 
-type Props = { produits: Produit[]; refs: References; stocks: Stock[]; apres: () => void };
+type Props = { remplacement: boolean; produits: Produit[]; refs: References; stocks: Stock[]; apres: () => void };
 type Allocation = {
   stock_id: number;
   quantite: number;
@@ -30,7 +32,7 @@ const Choix = ({
 } & React.SelectHTMLAttributes<HTMLSelectElement>) => (
   <Champ label={label}>
     <select className="champ" name={name} required {...p}>
-      <option value="">Choisir…</option>
+      <option value="">{tr("Choisir…")}</option>
       {items.map(([v, t]) => (
         <option key={v} value={v}>
           {t}
@@ -50,9 +52,9 @@ const Saisie = ({
 );
 const decimal = { type: 'number', min: '0.001', step: '0.001', inputMode: 'decimal' } as const;
 const nomStock = (s: Stock) =>
-  `${s.code} · lot ${s.numero_lot} · ${s.emplacement} · ${qte(s.libre, s.unite)}`;
+  `${s.code} · ${tr('lot')} ${s.numero_lot} · ${s.emplacement} · ${qte(s.libre, s.unite)}`;
 
-function Reception({ produits, refs, apres, commandeId }: Props & { commandeId?: string }) {
+function Reception({ produits, refs, apres, commandeId, valorisation }: Props & { commandeId?: string; valorisation: boolean }) {
   const commandes = useApi<Commande[]>('/commandes');
   const [bon, setBon] = useState('');
   const commande = commandes.data?.find((c) => c.id === Number(commandeId));
@@ -63,10 +65,10 @@ function Reception({ produits, refs, apres, commandeId }: Props & { commandeId?:
   const cond = refs.conditionnements.find((c) => c.id === +condId);
   if (bon) return <BonStock reference={bon} />;
   if (commandeId && !commandes.data) return <Erreur message={commandes.erreur} />;
-  if (commandeId && !commande) return <Erreur message="Commande introuvable." />;
+  if (commandeId && !commande) return <Erreur message={tr("Commande introuvable.")} />;
   return (
     <Formulaire
-      bouton="Enregistrer la réception"
+      bouton={tr("Enregistrer la réception")}
       bloque={commande?.reste === 0}
       apres={() => {
         setProduit('');
@@ -85,12 +87,14 @@ function Reception({ produits, refs, apres, commandeId }: Props & { commandeId?:
           : v;
         const r = await api<{ reference: string }>('/mouvements/reception', 'POST', data);
         setBon(r.reference);
-        return 'Réception ' + r.reference + ' enregistrée.';
+        return tr('Réception ') + r.reference + tr(' enregistrée.');
       }}
     >
-      <section data-etape="Commande et produit">
+      <section data-etape={tr("Commande et produit")}>
+        {(!commande || valorisation) && <Saisie name="motif" minLength={3} maxLength={500}
+          label={tr(commande ? "Motif du remplacement" : "Motif de la réception sans commande")} />}
         <div className="col-span-full">
-          <Champ label="Bon de commande">
+          <Champ label={tr("Bon de commande")}>
             <select
               className="champ"
               value={commandeId ?? ''}
@@ -98,12 +102,12 @@ function Reception({ produits, refs, apres, commandeId }: Props & { commandeId?:
                 (location.hash = '#/mouvements/reception' + (e.target.value ? '/' + e.target.value : ''))
               }
             >
-              <option value="">Réception sans commande</option>
+              <option value="">{tr("Réception sans commande")}</option>
               {commandes.data
                 ?.filter((c) => c.reste > 0 || c === commande)
                 .map((c) => (
                   <option key={c.id} value={c.id}>
-                    BC-{c.id} · {c.produit.code} · {c.fournisseur.nom} · reste{' '}
+                    BC-{c.id} · {c.produit.code} · {c.fournisseur.nom} {tr("· reste")}{' '}
                     {qte(c.reste, c.produit.unite_base)}
                   </option>
                 ))}
@@ -111,9 +115,9 @@ function Reception({ produits, refs, apres, commandeId }: Props & { commandeId?:
           </Champ>
           {commande?.reste === 0 && (
             <p className="text-sm mt-2">
-              Commande clôturée.{' '}
+              {tr("Commande clôturée.")}{' '}
               <a href="#/fournisseurs" className="underline">
-                Consulter les commandes
+                {tr("Consulter les commandes")}
               </a>
             </p>
           )}
@@ -121,7 +125,7 @@ function Reception({ produits, refs, apres, commandeId }: Props & { commandeId?:
         </div>
         <Choix
           name="produit_id"
-          label="Produit"
+          label={tr("Produit")}
           disabled={!!commande}
           value={commande?.produit_id ?? produitId}
           onChange={(e) => {
@@ -132,23 +136,23 @@ function Reception({ produits, refs, apres, commandeId }: Props & { commandeId?:
         />
         <Choix
           name="fournisseur_id"
-          label="Fournisseur"
+          label={tr("Fournisseur")}
           key={String(produit?.id) + '-' + fournisseurs.data?.length}
           disabled={!!commande}
           defaultValue={commande?.fournisseur_id ?? produit?.fournisseur_id ?? ''}
-          items={(fournisseurs.data ?? []).map((f) => [f.id, f.nom])}
+          items={(fournisseurs.data ?? []).filter(f => f.actif).map((f) => [f.id, f.nom])}
         />
       </section>
-      <section data-etape="Livraison et lot">
-        <Saisie name="bon_livraison" label="N° bon de livraison (BL)" />
-        <Saisie name="numero_lot" label="N° de lot (saisie ou douchette)" />
-        <Saisie name="date_fabrication" label="Date de fabrication" type="date" required={false} />
+      <section data-etape={tr("Livraison et lot")}>
+        <Saisie name="bon_livraison" label={tr("N° bon de livraison (BL)")} />
+        <Saisie name="numero_lot" label={tr("N° de lot (saisie ou douchette)")} />
+        <Saisie name="date_fabrication" label={tr("Date de fabrication")} type="date" required={false} />
         <Saisie name="dluo" label="DLUO" type="date" required={false} />
       </section>
-      <section data-etape="Quantité et dépôt">
+      <section data-etape={tr("Quantité et dépôt")}>
         <Choix
           name="conditionnement_id"
-          label="Conditionnement"
+          label={tr("Conditionnement")}
           value={condId}
           onChange={(e) => setCond(e.target.value)}
           items={refs.conditionnements
@@ -156,11 +160,11 @@ function Reception({ produits, refs, apres, commandeId }: Props & { commandeId?:
             .map((c) => [c.id, c.libelle])}
         />
         {cond?.vrac ? (
-          <Saisie name="quantite" label={`Quantité (${unite(cond.unite_base)})`} {...decimal} />
+          <Saisie name="quantite" label={`${tr('Quantité')} (${unite(cond.unite_base)})`} {...decimal} />
         ) : (
           <Saisie
             name="nombre"
-            label={cond ? `Nombre (× ${qte(cond.contenance, cond.unite_base)})` : 'Nombre'}
+            label={cond ? `Nombre (× ${qte(cond.contenance, cond.unite_base)})` : tr('Nombre')}
             type="number"
             min="1"
             step="1"
@@ -168,15 +172,15 @@ function Reception({ produits, refs, apres, commandeId }: Props & { commandeId?:
         )}
         <Choix
           name="emplacement_id"
-          label="Emplacement"
+          label={tr("Emplacement")}
           items={refs.emplacements.map((e) => [e.id, `${e.code} — ${e.zone}`])}
         />
       </section>
-      <section data-etape="Valorisation">
+      {valorisation && <section data-etape={tr("Valorisation")}>
         <Saisie
           key={produit?.id}
           name="prix_unitaire"
-          label="Prix unitaire (TND)"
+          label={tr("Prix unitaire (TND)")}
           type="number"
           min="0"
           step="0.001"
@@ -184,9 +188,9 @@ function Reception({ produits, refs, apres, commandeId }: Props & { commandeId?:
           required={false}
         />
         <p className="col-span-full text-sm text-slate-600">
-          Le coût du lot est recalculé selon la quantité restante et le prix de cette livraison.
+          {tr("Le coût du lot est recalculé selon la quantité restante et le prix de cette livraison.")}
         </p>
-      </section>
+      </section>}
     </Formulaire>
   );
 }
@@ -199,7 +203,7 @@ function Sortie({ produits, refs, stocks, apres, user }: Props & { user: User })
   const [erreur, setErreur] = useState('');
   const [bon, setBon] = useState('');
   const produit = produits.find((p) => p.id === +produitId);
-  const peutDeroger = user.role === 'ADMIN' || user.role === 'GESTIONNAIRE_STOCK';
+  const peutDeroger = user.role === 'GESTIONNAIRE_STOCK';
   const demande = useRef(0);
   const reinitialiser = () => {
     demande.current++;
@@ -223,8 +227,7 @@ function Sortie({ produits, refs, stocks, apres, user }: Props & { user: User })
     <div className="space-y-4">
       {!bon && (
         <Formulaire
-          notifierSucces={false}
-          bouton="Valider la sortie"
+          bouton={tr("Valider la sortie")}
           bloque={!manuel && !fefo}
           apres={() => {
             setProduit('');
@@ -237,7 +240,7 @@ function Sortie({ produits, refs, stocks, apres, user }: Props & { user: User })
               produit_id: produitId,
               quantite,
               equipement_id: v.equipement_id,
-              demandeur: v.demandeur,
+              demandeur: v.demandeur, motif: v.motif,
               ...(manuel
                 ? {
                     lignes: [{ stock_id: +manuel, quantite: +quantite }],
@@ -246,13 +249,13 @@ function Sortie({ produits, refs, stocks, apres, user }: Props & { user: User })
                 : { lignes: fefo, confirmer_fefo: true }),
             });
             setBon(r.reference);
-            return `Bon de sortie ${r.reference} créé.`;
+            return tr('Bon de sortie {ref} créé.', { ref: r.reference });
           }}
         >
-          <section data-etape="Produit et quantité">
+          <section data-etape={tr("Produit et quantité")}>
             <Choix
               name="produit_id"
-              label="Produit"
+              label={tr("Produit")}
               value={produitId}
               onChange={(e) => {
                 setProduit(e.target.value);
@@ -265,7 +268,7 @@ function Sortie({ produits, refs, stocks, apres, user }: Props & { user: User })
             />
             <Saisie
               name="quantite"
-              label={`Quantité${produit ? ` (${unite(produit.unite_base)})` : ''}`}
+              label={`${tr('Quantité')}${produit ? ` (${unite(produit.unite_base)})` : ''}`}
               {...decimal}
               value={quantite}
               onChange={(e) => {
@@ -275,23 +278,24 @@ function Sortie({ produits, refs, stocks, apres, user }: Props & { user: User })
             />
             <div className="action-fefo flex items-end">
               <Bouton secondaire disabled={!produitId || !(+quantite > 0)} onClick={proposer}>
-                Proposer les lots (FEFO)
+                {tr("Proposer les lots (FEFO)")}
               </Bouton>
             </div>
           </section>
-          <section data-etape="Destinataire">
-            <Saisie name="demandeur" label="Technicien / demandeur" />
+          <section data-etape={tr("Destinataire")}>
+            <Saisie name="motif" minLength={3} maxLength={500} label={tr("Motif de la sortie directe")} />
+            <Saisie name="demandeur" label={tr("Technicien / demandeur")} />
             <Choix
               name="equipement_id"
-              label="Machine / équipement"
+              label={tr("Machine / équipement")}
               items={refs.equipements.map((e) => [e.id, `${e.code} — ${e.nom}`])}
             />
           </section>
-          <section data-etape="Lots à prélever">
+          <section data-etape={tr("Lots à prélever")}>
             {peutDeroger && (
               <Choix
                 name="lot_manuel"
-                label="Lot imposé (facultatif)"
+                label={tr("Lot imposé (facultatif)")}
                 required={false}
                 value={manuel}
                 onChange={(e) => setManuel(e.target.value)}
@@ -303,7 +307,7 @@ function Sortie({ produits, refs, stocks, apres, user }: Props & { user: User })
             {manuel && (
               <Saisie
                 name="motif_derogation"
-                label="Motif si l'ordre FEFO n'est pas respecté"
+                label={tr("Motif si l'ordre FEFO n'est pas respecté")}
                 required={false}
               />
             )}
@@ -311,20 +315,20 @@ function Sortie({ produits, refs, stocks, apres, user }: Props & { user: User })
               <Erreur message={erreur} />
               <div className="relance-fefo">
                 <Bouton secondaire disabled={!!manuel} onClick={proposer}>
-                  Proposer les lots (FEFO)
+                  {tr("Proposer les lots (FEFO)")}
                 </Bouton>
               </div>
               {!fefo && !manuel && (
                 <p className="text-sm text-slate-600">
-                  Demandez la proposition FEFO pour vérifier les lots avant la sortie.
+                  {tr("Demandez la proposition FEFO pour vérifier les lots avant la sortie.")}
                 </p>
               )}
               {fefo && !manuel && (
                 <div className="rounded-lg bg-sky-50 p-3 text-sm">
-                  <p className="mb-1 font-medium">Lots à prélever (premier expiré, premier sorti)</p>
+                  <p className="mb-1 font-medium">{tr("Lots à prélever (premier expiré, premier sorti)")}</p>
                   {fefo.map((a) => (
                     <p key={a.stock_id}>
-                      Lot <b>{a.numero_lot}</b> · {a.emplacement} · DLUO {jour(a.dluo)} ·{' '}
+                      {tr("Lot")} <b>{a.numero_lot}</b> · {a.emplacement} {tr('· DLUO')} {jour(a.dluo)} ·{' '}
                       {produit && qte(a.quantite, produit.unite_base)}
                     </p>
                   ))}
@@ -339,32 +343,32 @@ function Sortie({ produits, refs, stocks, apres, user }: Props & { user: User })
   );
 }
 
-function Transfert({ refs, stocks, apres }: Props) {
+function Transfert({ refs, stocks, apres, remplacement }: Props) {
   return (
     <Formulaire
-      bouton="Transférer"
+      bouton={tr("Transférer")}
       apres={apres}
       action={async (v) =>
-        `Transfert ${(await api<{ reference: string }>('/mouvements/transfert', 'POST', v)).reference} enregistré.`
+        tr('Transfert {ref} enregistré.', { ref: (await api<{ reference: string }>('/mouvements/transfert', 'POST', v)).reference })
       }
     >
       <Choix
         name="stock_id"
-        label="Stock d'origine"
+        label={tr("Stock d'origine")}
         items={stocks.filter((s) => s.libre > 0).map((s) => [s.id, nomStock(s)])}
       />
       <Choix
         name="destination_id"
-        label="Destination"
+        label={tr("Destination")}
         items={refs.emplacements.map((e) => [e.id, `${e.code} — ${e.zone}`])}
       />
-      <Saisie name="quantite" label="Quantité (unité de base)" {...decimal} />
-      <Saisie name="motif" label="Motif" required={false} />
+      <Saisie name="quantite" label={tr("Quantité (unité de base)")} {...decimal} />
+      <Saisie name="motif" label={tr(remplacement ? "Motif du remplacement" : "Motif")} required={remplacement} minLength={remplacement ? 3 : undefined} maxLength={500} />
     </Formulaire>
   );
 }
 
-function Retour({ refs, apres }: Props) {
+function Retour({ refs, apres, remplacement }: Props) {
   const [page, setPage] = useState(1);
   const [recherche, setRecherche] = useState('');
   const [choix, setChoix] = useState('');
@@ -384,9 +388,9 @@ function Retour({ refs, apres }: Props) {
       <div className="recherche-sortie mb-4 flex flex-wrap items-center gap-2">
         <input
           className="champ flex-1 min-w-40"
-          aria-label="Rechercher un bon de sortie"
+          aria-label={tr("Rechercher un bon de sortie")}
           type="search"
-          placeholder="Référence du bon de sortie"
+          placeholder={tr("Référence du bon de sortie")}
           value={recherche}
           onChange={(e) => {
             setRecherche(e.target.value);
@@ -395,28 +399,28 @@ function Retour({ refs, apres }: Props) {
         />
         <Bouton
           secondaire
-          aria-label="Page précédente des sorties"
+          aria-label={tr("Page précédente des sorties")}
           disabled={page === 1}
           onClick={() => changer(page - 1)}
         >
-          Précédent
+          {tr("Précédent")}
         </Bouton>
-        <span className="text-sm">Page {page}</span>
+        <span className="text-sm">{tr("Page")} {page}</span>
         <Bouton
           secondaire
-          aria-label="Page suivante des sorties"
+          aria-label={tr("Page suivante des sorties")}
           disabled={!sorties.data?.suite}
           onClick={() => changer(page + 1)}
         >
-          Suivant
+          {tr("Suivant")}
         </Bouton>
       </div>
       <Erreur message={sorties.erreur} />
       {sorties.data && !sorties.data.lignes.some((m) => m.reste > 0) && (
-        <p className="mb-3 text-sm">Aucun solde à retourner sur cette page.</p>
+        <p className="mb-3 text-sm">{tr("Aucun solde à retourner sur cette page.")}</p>
       )}
       <Formulaire
-        bouton="Enregistrer le retour"
+        bouton={tr("Enregistrer le retour")}
         bloque={!selection}
         apres={() => {
           setChoix('');
@@ -424,40 +428,40 @@ function Retour({ refs, apres }: Props) {
           apres();
         }}
         action={async (v) =>
-          `Retour ${(await api<{ reference: string }>('/mouvements/retour', 'POST', v)).reference} enregistré.`
+          tr('Retour {ref} enregistré.', { ref: (await api<{ reference: string }>('/mouvements/retour', 'POST', v)).reference })
         }
       >
-        <section data-etape="Origine et dépôt">
+        <section data-etape={tr("Origine et dépôt")}>
           <Choix
             name="mouvement_id"
-            label="Sortie d'origine"
+            label={tr("Sortie d'origine")}
             value={choix}
             onChange={(e) => setChoix(e.target.value)}
             items={(sorties.data?.lignes ?? [])
               .filter((m) => m.reste > 0)
               .map((m) => [
                 m.id,
-                `${m.reference} · ${m.code} · lot ${m.numero_lot} · ${m.source} · reste ${qte(m.reste, m.unite)}`,
+                `${m.reference} · ${m.code} · ${tr('lot')} ${m.numero_lot} · ${m.source} · ${tr('reste')} ${qte(m.reste, m.unite)}`,
               ])}
           />
           <Choix
             name="emplacement_id"
-            label="Emplacement de retour"
+            label={tr("Emplacement de retour")}
             items={refs.emplacements.map((e) => [e.id, `${e.code} — ${e.zone}`])}
           />
         </section>
-        <section data-etape="Quantité et motif">
+        <section data-etape={tr("Quantité et motif")}>
           <Saisie
             name="quantite"
             label={
               selection
-                ? 'Quantité retournée (max. ' + qte(selection.reste, selection.unite) + ')'
-                : 'Quantité retournée'
+                ? tr('Quantité retournée (max. ') + qte(selection.reste, selection.unite) + ')'
+                : tr('Quantité retournée')
             }
             max={selection?.reste}
             {...decimal}
           />
-          <Saisie name="motif" label="Motif" required={false} />
+          <Saisie name="motif" label={tr(remplacement ? "Motif du remplacement" : "Motif")} required={remplacement} minLength={remplacement ? 3 : undefined} maxLength={500} />
         </section>
       </Formulaire>
     </>
@@ -485,7 +489,9 @@ export default function Mouvements({
   const produits = useApi<Produit[]>(article ? '/produits' : null);
   const refs = useApi<References>(operation ? '/references' : null);
   const stocks = useApi<Stock[]>(physique ? '/stocks' : null);
-  const journal = useApi<Mouvement[]>('/mouvements');
+  const operationJour = new URLSearchParams(location.hash.split('?')[1]).get('jour');
+  const duJour = operationJour === 'ENTREE' || operationJour === 'SORTIE';
+  const journal = useApi<Mouvement[]>(duJour ? '/mouvements?aujourd_hui=1&type=' + operationJour : '/mouvements');
   const [mot, chercher] = useState(() => new URLSearchParams(location.hash.split('?')[1]).get('ref') ?? '');
   const [type, filtrer] = useState('');
   const [detail, voir] = useState<Mouvement>();
@@ -495,8 +501,9 @@ export default function Mouvements({
   };
   const erreur = produits.erreur || refs.erreur || stocks.erreur;
   if (operation && ((article && !produits.data) || !refs.data || (physique && !stocks.data)))
-    return erreur ? <Erreur message={erreur} /> : <p role="status">Chargement du dépôt…</p>;
+    return erreur ? <Erreur message={erreur} /> : <p role="status">{tr("Chargement du dépôt…")}</p>;
   const props: Props = {
+    remplacement: user.role === 'GESTIONNAIRE_STOCK',
     produits: produits.data ?? [],
     refs: refs.data ?? { conditionnements: [], emplacements: [], equipements: [] },
     stocks: stocks.data ?? [],
@@ -509,16 +516,17 @@ export default function Mouvements({
   };
   return (
     <section className="space-y-4">
-      <nav className="flex flex-wrap gap-2 no-print" aria-label="Opérations de stock">
+      {user.role === 'GESTIONNAIRE_STOCK' && <p className="no-print">{tr("En cas de remplacement du magasinier, justifiez chaque mouvement.")}</p>}
+      {user.role !== 'ADMIN' && <nav className="flex flex-wrap gap-2 no-print" aria-label={tr("Opérations de stock")}>
         {ACTIONS.map(([k, nom, Icon], i) => (
           <a key={k} href={'#/mouvements/' + k} className={i ? 'btn btn-2' : 'btn'}>
             <Icon size={18} />
-            {nom}
+            {tr(nom)}
           </a>
         ))}
-      </nav>
+      </nav>}
       {operation && (
-        <Modal titre={operation[1]} icone={operation[2]} fermer={fermer}>
+        <Modal titre={tr(operation[1])} icone={operation[2]} fermer={fermer}>
           {onglet === 'sortie' ? (
             <Sortie {...props} user={user} />
           ) : onglet === 'transfert' ? (
@@ -526,40 +534,36 @@ export default function Mouvements({
           ) : onglet === 'retour' ? (
             <Retour {...props} />
           ) : (
-            <Reception key={commandeId} {...props} commandeId={commandeId} />
+            <Reception valorisation={user.role !== 'MAGASINIER'} key={commandeId} {...props} commandeId={commandeId} />
           )}
         </Modal>
       )}
       {detail && <DetailMouvement ligne={detail} fermer={() => voir(undefined)} />}
       <section className="carte">
-        <header className="barre">
-          <h2>Journal des mouvements</h2>
-          <Recherche nom="Référence, lot ou produit" valeur={mot} modifier={chercher} />
-          <select
-            className="champ"
-            aria-label="Filtrer par opération"
-            value={type}
-            onChange={(e) => filtrer(e.target.value)}
-          >
-            <option value="">Toutes les opérations</option>
-            {[...new Set(lignes.map(typeMouvement))].map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-        </header>
+        <h2>{tr(duJour ? (operationJour === 'ENTREE' ? 'Réceptions du jour' : 'Sorties du jour') : 'Journal des mouvements')}</h2>
+        {duJour && <a className="lien" href="#/mouvements">{tr('Journal des mouvements')}</a>}
+        <BarreFiltres
+          label={tr("Filtres des mouvements")}
+          recherche={{ nom: tr('Référence, lot ou produit'), valeur: mot, modifier: chercher }}
+          filtres={[{
+            label: tr('Filtrer par opération'), value: type, onChange: filtrer,
+            options: [{ value: '', label: tr('Toutes les opérations') }, ...[...new Set(lignes.map(typeMouvement))].map(value => ({ value, label: value }))],
+          }]}
+          reinitialiser={mot || type ? () => { chercher(''); filtrer(''); } : undefined}
+        />
         <Erreur message={journal.erreur || erreur} />
         <Table
           key={type + mot}
           attente={!journal.data && !journal.erreur}
           colonnes={[
-            'Date',
-            'Référence',
-            'Opération',
-            'Produit / lot',
-            'Quantité',
-            'Origine',
-            'Destination',
-            'Utilisateur',
+            tr('Date'),
+            tr('Référence'),
+            tr('Opération'),
+            tr('Produit / lot'),
+            tr('Quantité'),
+            tr('Origine'),
+            tr('Destination'),
+            tr('Utilisateur'),
           ]}
           lignes={lignes
             .filter(
@@ -571,23 +575,23 @@ export default function Mouvements({
                   .includes(mot.toLowerCase()),
             )
             .map((m) => [
-              jour(m.date),
-              <button className="lien" onClick={() => voir(m)}>
+              cellule(m.date, jour(m.date)),
+              cellule(m.reference, <button className="lien" onClick={() => voir(m)}>
                 {m.reference}
-              </button>,
+              </button>),
               typeMouvement(m),
-              <>
+              cellule(m.code + ' ' + m.numero_lot, <>
                 {m.code}
                 <p className="text-xs text-slate-500">{m.numero_lot}</p>
-              </>,
-              qte(m.quantite, m.unite),
+              </>),
+              cellule(m.quantite, qte(m.quantite, m.unite)),
               m.source ?? '—',
               m.destination ?? m.equipement ?? '—',
               m.utilisateur,
             ])}
         />
         {lignes.length >= 500 && (
-          <p className="mt-3 text-sm text-slate-600">Recherche limitée aux 500 derniers mouvements.</p>
+          <p className="mt-3 text-sm text-slate-600">{tr("Recherche limitée aux 500 derniers mouvements.")}</p>
         )}
       </section>
     </section>

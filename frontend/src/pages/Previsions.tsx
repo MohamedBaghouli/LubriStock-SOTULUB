@@ -1,6 +1,8 @@
+import { tr } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 import { useState } from 'react';
 import { Download, ChartNoAxesCombined, RefreshCw } from 'lucide-react';
-import { Bouton, Erreur, Table } from '../components/ui';
+import { Bouton, Erreur, Table, cellule } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { dinars, exporterCsv, nombre, qte, useApi } from '../lib';
 import type { Produit } from '../types';
@@ -17,38 +19,38 @@ type Prevision = {
   seuil: number;
   attendu: number;
   quantite: number;
-  montant: number;
+  montant?: number;
 };
 const etat = (l: Prevision) =>
-  l.p.libre === 0 ? 'Épuisé' : l.risque ? 'Risque de rupture' : l.alerte ? 'Seuil atteint' : 'Disponible';
+  l.p.libre === 0 ? tr('Épuisé') : l.risque ? tr('Risque de rupture') : l.alerte ? tr('Seuil atteint') : tr('Disponible');
 const date = (l: Prevision) =>
   l.rupture
     ? l.rupture.split('-').reverse().join('/')
     : l.autonomie === null
-      ? 'Non estimée'
-      : 'Au-delà de 10 ans';
+      ? tr('Non estimée')
+      : tr('Au-delà de 10 ans');
 const duree = (l: Prevision) =>
-  l.autonomie === null ? 'Non estimée' : l.autonomie === 0 && l.p.libre > 0 ? '< 1 jour' : l.autonomie + ' j';
+  l.autonomie === null ? tr('Non estimée') : l.autonomie === 0 && l.p.libre > 0 ? '< 1 jour' : l.autonomie + tr(' j');
 const moyenne = (l: Prevision) => (l.moyenne > 0 && l.moyenne < 0.001 ? '< 0,001' : nombre(l.moyenne));
 function Detail({ ligne: l, jours, fermer }: { ligne: Prevision; jours: number; fermer: () => void }) {
   const p = l.p;
   const q = (n: number) => qte(n, p.unite_base);
   return (
-    <Modal lecture titre={'Prévision · ' + p.code} icone={ChartNoAxesCombined} fermer={fermer}>
+    <Modal lecture titre={tr('Prévision · ') + p.code} icone={ChartNoAxesCombined} fermer={fermer}>
       <p>
-        <strong>{p.designation}</strong> · {p.fournisseur ?? 'Fournisseur non renseigné'}
+        <strong>{p.designation}</strong> · {p.fournisseur ?? tr('Fournisseur non renseigné')}
       </p>
       <dl className="mesures">
         {[
-          ['Stock libre', q(p.libre)],
-          ['Réservé', q(p.reserve)],
-          ['À recevoir', q(l.attendu)],
-          ['Net sur ' + jours + ' j', q(l.net)],
-          ['Autonomie', duree(l)],
-          ['Épuisement estimé', date(l)],
-          ['Seuil calculé', q(l.seuil)],
-          ['Stock cible', q(p.stock_cible)],
-          ['À commander', q(l.quantite)],
+          [tr('Stock libre'), q(p.libre)],
+          [tr('Réservé'), q(p.reserve)],
+          [tr('À recevoir'), q(l.attendu)],
+          [tr('Net sur ') + jours + tr(' j'), q(l.net)],
+          [tr('Autonomie'), duree(l)],
+          [tr('Épuisement estimé'), date(l)],
+          [tr('Seuil calculé'), q(l.seuil)],
+          [tr('Stock cible'), q(p.stock_cible)],
+          [tr('À commander'), q(l.quantite)],
         ].map(([k, v]) => (
           <div key={k}>
             <dt>{k}</dt>
@@ -59,25 +61,25 @@ function Detail({ ligne: l, jours, fermer }: { ligne: Prevision; jours: number; 
       <p>
         {l.seuil > p.seuil_alerte ? (
           <>
-            Seuil · {q(p.stock_securite)} de sécurité + {q(l.seuil - p.stock_securite)} sur{' '}
-            {p.delai_livraison_jours} j.
+            {tr("Seuil ·")} {q(p.stock_securite)} {tr("de sécurité +")} {q(l.seuil - p.stock_securite)} {tr("sur")}{' '}
+            {p.delai_livraison_jours} {tr("j.")}
           </>
         ) : (
           <>
-            Seuil d’alerte retenu · {q(l.seuil)}.{' '}
-            {p.delai_livraison_jours === null ? 'Délai fournisseur inconnu.' : ''}
+            {tr("Seuil d’alerte retenu ·")} {q(l.seuil)}.{' '}
+            {p.delai_livraison_jours === null ? tr('Délai fournisseur inconnu.') : ''}
           </>
         )}
       </p>
       <p className="mt-1">
         {l.quantite > 0 ? (
           <>
-            Besoin · {q(Math.max(p.stock_cible, l.seuil))} − {q(p.libre)} libres − {q(l.attendu)} à recevoir.
+            {tr("Besoin ·")} {q(Math.max(p.stock_cible, l.seuil))} − {q(p.libre)} {tr("libres −")} {q(l.attendu)} {tr("à recevoir.")}
           </>
         ) : l.alerte ? (
-          'La cible est couverte par le stock libre et les commandes en cours.'
+          tr('La cible est couverte par le stock libre et les commandes en cours.')
         ) : (
-          'Stock libre supérieur au seuil.'
+          tr('Stock libre supérieur au seuil.')
         )}
       </p>
     </Modal>
@@ -111,57 +113,39 @@ export default function Previsions({ commander }: { commander?: (p: Produit, q: 
         'Seuil calculé': l.seuil,
         'À recevoir': l.attendu,
         'À commander': l.quantite,
-        'Estimation TND': +l.montant.toFixed(3),
+        ...(l.montant !== undefined && { 'Estimation TND': +l.montant.toFixed(3) }),
         État: etat(l),
       })),
     );
   return (
     <section className="space-y-3">
-      <div className="barre no-print filtres-pilotage">
-        <select
-          className="champ"
-          value={jours}
-          aria-label="Historique de consommation"
-          onChange={(e) => periode(+e.target.value)}
-        >
-          {[30, 60, 90].map((n) => (
-            <option value={n} key={n}>
-              {n} derniers jours
-            </option>
-          ))}
-        </select>
-        <select
-          className="champ"
-          value={filtre}
-          aria-label="Besoins"
-          onChange={(e) => filtrer(e.target.value)}
-        >
-          <option value="tous">Tous les produits</option>
-          <option value="achats">À commander</option>
-          <option value="risque">Risque de rupture</option>
-        </select>
-        <button className="outil" aria-label="Actualiser les prévisions" onClick={recharger}>
-          <RefreshCw />
-        </button>
-        <Bouton secondaire disabled={!lignes.length} onClick={csv}>
-          <Download size={16} />
-          Exporter en CSV
-        </Bouton>
-      </div>
+      <BarreFiltres
+        label={tr("Filtres et actions des prévisions")}
+        filtres={[
+          { label: tr('Historique de consommation'), value: jours, onChange: v => periode(+v), options: [30, 60, 90].map(n => ({ value: String(n), label: tr('{n} derniers jours', { n }) })) },
+          { label: tr('Besoins'), value: filtre, onChange: filtrer, options: [
+            { value: 'tous', label: tr('Tous les produits') }, { value: 'achats', label: tr('À commander') }, { value: 'risque', label: tr('Risque de rupture') },
+          ] },
+        ]}
+        actions={[
+          { label: tr('Actualiser les prévisions'), icon: <RefreshCw className="size-4" />, isIconOnly: true, tooltip: tr('Actualiser'), onClick: recharger },
+          { label: tr('Exporter en CSV'), icon: <Download className="size-4" />, isDisabled: !lignes.length, onClick: csv },
+        ]}
+      />
       <Erreur message={erreur} />
       {data && (
         <>
           <div className="mesures synthese">
             <div>
-              <span>Budget estimé</span>
-              <strong>{dinars(lignes.reduce((n, l) => n + l.montant, 0))}</strong>
+              <span>{tr(commander ? "Budget estimé" : "Produits")}</span>
+              <strong>{commander ? dinars(lignes.reduce((n, l) => n + (l.montant ?? 0), 0)) : lignes.length}</strong>
             </div>
             <div>
-              <span>Produits à commander</span>
+              <span>{tr("Produits à commander")}</span>
               <strong>{lignes.filter((l) => l.quantite > 0).length}</strong>
             </div>
             <div>
-              <span>Rupture ou risque avant livraison</span>
+              <span>{tr("Rupture ou risque avant livraison")}</span>
               <strong>{lignes.filter((l) => l.risque).length}</strong>
             </div>
           </div>
@@ -171,43 +155,43 @@ export default function Previsions({ commander }: { commander?: (p: Produit, q: 
         <Table
           key={jours + filtre}
           attente={!data && !erreur}
-          vide="Aucun produit pour ce filtre"
-          colonnes={['Produit', 'Stock libre', 'Moyenne / j', 'Autonomie', 'À recevoir', 'À commander', '']}
+          vide={tr("Aucun produit pour ce filtre")}
+          colonnes={[tr('Produit'), tr('Stock libre'), tr('Moyenne / j'), tr('Autonomie'), tr('À recevoir'), tr('À commander'), '']}
           lignes={lignes.map((l) => {
             const { p } = l;
             const q = (n: number) => qte(n, p.unite_base);
             return [
-              <div className="grid gap-1">
+              cellule(p.code, <div className="grid gap-1">
                 <button className="lien text-left" onClick={() => ouvrir(l)}>
                   {p.code}
                 </button>
                 <small>{p.designation}</small>
-              </div>,
-              <div className="grid gap-1">
+              </div>),
+              cellule(p.libre, <div className="grid gap-1">
                 <strong>{q(p.libre)}</strong>
                 <small className={l.risque ? 'text-red-700' : ''}>{etat(l)}</small>
-              </div>,
-              moyenne(l) + ' ' + (p.unite_base === 'KG' ? 'kg' : 'L'),
-              <div className="grid gap-1">
+              </div>),
+              cellule(l.moyenne, moyenne(l) + ' ' + (p.unite_base === 'KG' ? 'kg' : 'L')),
+              cellule(l.autonomie, <div className="grid gap-1">
                 <strong>{duree(l)}</strong>
                 <small>
                   {p.delai_livraison_jours === null
-                    ? 'Délai inconnu'
-                    : 'Délai ' + p.delai_livraison_jours + ' j'}
+                    ? tr('Délai inconnu')
+                    : tr('Délai ') + p.delai_livraison_jours + tr(' j')}
                 </small>
-              </div>,
-              q(l.attendu),
-              <div className="grid gap-1">
+              </div>),
+              cellule(l.attendu, q(l.attendu)),
+              cellule(l.quantite, <div className="grid gap-1">
                 <strong>{q(l.quantite)}</strong>
-                {l.quantite > 0 && <small>{dinars(l.montant)}</small>}
-              </div>,
+                {l.quantite > 0 && l.montant !== undefined && <small>{dinars(l.montant)}</small>}
+              </div>),
               commander && l.quantite > 0 ? (
                 <Bouton secondaire onClick={() => commander(p, l.quantite)}>
-                  Commander
+                  {tr("Commander")}
                 </Bouton>
               ) : (
                 <button className="lien" onClick={() => ouvrir(l)}>
-                  Détails
+                  {tr("Détails")}
                 </button>
               ),
             ];
@@ -215,8 +199,7 @@ export default function Previsions({ commander }: { commander?: (p: Produit, q: 
         />
       </div>
       <p className="text-sm text-slate-500">
-        Autonomie estimée sur {jours} jours de sorties nettes des retours, hors livraisons et péremptions
-        futures. Sélectionnez un code pour consulter le calcul et la date estimée.
+        {tr("Autonomie estimée sur")} {jours} {tr("jours de sorties nettes des retours, hors livraisons et péremptions futures. Sélectionnez un code pour consulter le calcul et la date estimée.")}
       </p>
       {detail && <Detail ligne={detail} jours={jours} fermer={() => ouvrir(undefined)} />}
     </section>

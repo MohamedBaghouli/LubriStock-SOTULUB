@@ -1,6 +1,8 @@
+import { prixVisible } from '../services/visibilite';
+import { marquerArchives, exigerActif } from '../services/archives';
 import { aujourdHui, JOUR, jourDepot } from '../domain/calendrier';
 import { verrouiller } from '../services/mouvements';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, operation } from '../db';
@@ -9,8 +11,15 @@ import { h, ErreurMetier } from '../middleware/errors';
 import { commandeOuverte, detailCommande, resumeCommande } from '../services/commandes';
 
 export const commandeRoutes = Router();
+const lecture = autoriser('ADMIN', 'GESTIONNAIRE_STOCK');
 const gestion = autoriser('GESTIONNAIRE_STOCK');
 const id = z.coerce.number().int().positive().max(2147483647);
+// Le seuil est défini en TND par l'établissement. Sans valeur, le circuit reste simple.
+const seuil = process.env.SEUIL_DOUBLE_VALIDATION_TND?.trim();
+const seuilValidation = seuil ? new Prisma.Decimal(z.string().regex(/^\d+(?:\.\d{1,3})?$/).parse(seuil)) : null;
+function doubleValidation(quantite: Prisma.Decimal.Value, prix: Prisma.Decimal.Value) {
+  return seuilValidation !== null && new Prisma.Decimal(quantite).mul(prix).gte(seuilValidation);
+}
 const ligne = z.object({
   produit_id: id,
   fournisseur_id: id,
@@ -27,10 +36,10 @@ const echeance = (jours: number) => new Date(aujourdHui().getTime() + jours * JO
 
 commandeRoutes.get(
   '/commandes',
-  autoriser('GESTIONNAIRE_STOCK', 'MAGASINIER'),
-  h(async (_req, res) => {
+  autoriser('ADMIN', 'GESTIONNAIRE_STOCK', 'MAGASINIER'),
+  h(async (req, res) => {
     const commandes = await prisma.commande.findMany({ include: detailCommande, orderBy: { id: 'desc' } });
-    res.json(commandes.map(resumeCommande));
+    res.json(await marquerArchives('Commande', commandes.map(c => prixVisible(req.user.role, resumeCommande(c)))));
   }),
 );
 
@@ -39,8 +48,11 @@ commandeRoutes.post(
   gestion,
   h(async (req, res) => {
     const d = ligne.extend({ livraison_prevue: date.optional() }).strict().parse(req.body);
+    if (doubleValidation(d.quantite, d.prix_unitaire))
+      throw new ErreurMetier('Ce montant nécessite un devis validé par un autre gestionnaire.', 403);
     const commande = await operation(req.user.id, async (tx) => {
       await verifierProduit(tx, d.produit_id);
+      await exigerActif(tx, 'Fournisseur', d.fournisseur_id);
       const f = await tx.fournisseur.findUniqueOrThrow({ where: { id: d.fournisseur_id } });
       const livraison_prevue = d.livraison_prevue ?? echeance(f.delai_livraison_jours);
       if (!Number.isFinite(livraison_prevue.getTime()) || livraison_prevue < aujourdHui())
@@ -79,8 +91,8 @@ const devis = ligne
 
 commandeRoutes.get(
   '/devis',
-  gestion,
-  h(async (_req, res) => {
+  lecture,
+  h(async (req, res) => {
     const offres = await prisma.devis.findMany({
       orderBy: { id: 'desc' },
       include: {
@@ -91,12 +103,13 @@ commandeRoutes.get(
     });
     const jour = aujourdHui();
     res.json(
-      offres.map((d) => ({
+      await marquerArchives('Devis', offres.map((d) => ({
         ...d,
+        autre_valideur: d.createur_id === req.user.id && doubleValidation(d.quantite, d.prix_unitaire),
         quantite: Number(d.quantite),
         prix_unitaire: Number(d.prix_unitaire),
         statut: d.commande ? 'ACCEPTE' : d.motif_refus ? 'REFUSE' : d.validite < jour ? 'EXPIRE' : 'OUVERT',
-      })),
+      }))),
     );
   }),
 );
@@ -109,6 +122,7 @@ commandeRoutes.post(
     if (d.validite < aujourdHui()) throw new ErreurMetier('Le devis est déjà expiré.');
     const offre = await operation(req.user.id, async (tx) => {
       await verifierProduit(tx, d.produit_id);
+      await exigerActif(tx, 'Fournisseur', d.fournisseur_id);
       return tx.devis.create({ data: { ...d, createur_id: req.user.id } });
     });
     res.status(201).json({ id: offre.id });
@@ -139,7 +153,10 @@ commandeRoutes.post(
       if (maj.count !== 1) throw new ErreurMetier('Devis expiré ou déjà traité. Actualisez la liste.', 409);
       if (choix.action === 'refuser') return { commande_id: null };
       const d = await tx.devis.findUniqueOrThrow({ where: { id: cle } });
+      if (d.createur_id === req.user.id && doubleValidation(d.quantite, d.prix_unitaire))
+        throw new ErreurMetier('Un autre gestionnaire doit valider ce devis.', 403);
       await verifierProduit(tx, d.produit_id);
+      await exigerActif(tx, 'Fournisseur', d.fournisseur_id);
       const bon = await tx.commande.create({
         data: {
           produit_id: d.produit_id,
@@ -161,7 +178,7 @@ commandeRoutes.post(
 // Le prix inscrit au mouvement ne varie pas avec les réévaluations du lot.
 commandeRoutes.get(
   '/achats',
-  gestion,
+  lecture,
   h(async (req, res) => {
     const jours = z.coerce
       .number()

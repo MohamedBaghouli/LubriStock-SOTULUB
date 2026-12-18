@@ -12,10 +12,18 @@
     "@astryxdesign/core": "^0.7.24",
     "@astryxdesign/theme-neutral": "^0.7.24",
     "@fontsource-variable/inter": "^5.3.2",
+    "@gsap/react": "^2.1.2",
+    "@tanstack/react-table": "^8.21.3",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "gsap": "^3.15.1",
     "lucide-react": "^1.91.0",
     "qrcode.react": "^4.2.0",
+    "radix-ui": "^1.8.4",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "recharts": "^3.8.0",
+    "sonner": "^2.0.8"
   },
   "devDependencies": {
     "@astryxdesign/cli": "^0.7.24",

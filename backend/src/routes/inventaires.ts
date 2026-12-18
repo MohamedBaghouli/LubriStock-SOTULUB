@@ -1,24 +1,28 @@
+import { marquerArchives } from '../services/archives';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, operation } from '../db';
 import { h, ErreurMetier } from '../middleware/errors';
 import { autoriser } from '../middleware/auth';
-import { validerInventaire } from '../services/mouvements';
+import { aCompte, validerInventaire } from '../services/mouvements';
 
 export const inventaireRoutes = Router();
 const id = (v: unknown) => z.coerce.number().int().positive().parse(v);
+const lecture = autoriser('ADMIN', 'GESTIONNAIRE_STOCK', 'MAGASINIER');
+const justification = z.string().trim().min(3).max(500);
 const magasin = autoriser('GESTIONNAIRE_STOCK', 'MAGASINIER');
 
-inventaireRoutes.get('/inventaires', magasin, h(async (_req, res) => {
-  res.json(await prisma.inventaire.findMany({ orderBy: { id: 'desc' }, include: { createur: { select: { nom: true } } } }));
+inventaireRoutes.get('/inventaires', lecture, h(async (_req, res) => {
+  res.json(await marquerArchives('Inventaire', await prisma.inventaire.findMany({ orderBy: { id: 'desc' }, include: { createur: { select: { nom: true } } } })));
 }));
 
-inventaireRoutes.get('/inventaires/:id', magasin, h(async (req, res) => {
+inventaireRoutes.get('/inventaires/:id', lecture, h(async (req, res) => {
   const inv = await prisma.inventaire.findUniqueOrThrow({
     where: { id: id(req.params.id) },
     include: { lignes: { orderBy: { id: 'asc' }, include: { stock: { include: { emplacement: true, conditionnement: true, lot: { include: { produit: true } } } } } } },
   });
   res.json({
+    a_compte: inv.statut === 'SOUMIS' && await aCompte(prisma, inv.id, req.user.id),
     id: inv.id, libelle: inv.libelle, statut: inv.statut,
     lignes: inv.lignes.map((l) => ({
       id: l.id, emplacement: l.stock.emplacement.code, code: l.stock.lot.produit.code,
@@ -52,11 +56,17 @@ inventaireRoutes.put('/inventaires/:id/comptage', magasin, h(async (req, res) =>
     soumettre: z.boolean(),
     lignes: z.array(z.object({ id: z.number().int(), compte_pleins: z.number().int().min(0).max(10_000_000).nullable(), compte_entame: z.number().min(0).max(10_000_000).multipleOf(0.001).nullable() })),
   }).parse(req.body);
+  const motif = req.user.role === 'GESTIONNAIRE_STOCK' ? justification.parse(req.body.motif) : null;
   await operation(req.user.id, async (tx) => {
     const ouvert = await tx.inventaire.updateMany({
       where: { id: inventaireId, statut: 'BROUILLON' }, data: { statut: d.soumettre ? 'SOUMIS' : 'BROUILLON' },
     });
     if (ouvert.count !== 1) throw new ErreurMetier("Cet inventaire n'est plus modifiable", 409);
+    if (motif) await tx.journal.create({ data: {
+      acteur_id: req.user.id, acteur: req.user.nom, role: req.user.role,
+      domaine: 'Inventaire', action: 'Comptage exceptionnel', cible_id: inventaireId,
+      cible: 'Inventaire n°' + inventaireId, apres: { motif },
+    } });
     const vrac = await tx.ligneInventaire.findMany({
       where: { inventaire_id: inventaireId, stock: { conditionnement: { vrac: true } } }, select: { id: true },
     });
@@ -73,8 +83,9 @@ inventaireRoutes.put('/inventaires/:id/comptage', magasin, h(async (req, res) =>
   res.json({ ok: true });
 }));
 
-inventaireRoutes.post('/inventaires/:id/valider', autoriser('GESTIONNAIRE_STOCK'), h(async (req, res) => {
-  res.json(await validerInventaire(id(req.params.id), { userId: req.user.id }));
+inventaireRoutes.post('/inventaires/:id/valider', autoriser('ADMIN', 'GESTIONNAIRE_STOCK'), h(async (req, res) => {
+  const motif = req.user.role === 'ADMIN' ? justification.parse(req.body?.motif) : undefined;
+  res.json(await validerInventaire(id(req.params.id), { userId: req.user.id, motif }));
 }));
 
 inventaireRoutes.post('/inventaires/:id/rouvrir', autoriser('GESTIONNAIRE_STOCK'), h(async (req, res) => {

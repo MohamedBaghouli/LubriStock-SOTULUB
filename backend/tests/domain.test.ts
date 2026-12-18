@@ -1,17 +1,31 @@
 import { jourDepot } from '../src/domain/calendrier';
-import { bilan, comparaison, prevoir } from '../src/domain/pilotage';
+import { bilan, comparaison, coutsJournaliers, prevoir } from '../src/domain/pilotage';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { consommer, transferer, total, versMilli } from '../src/domain/stock';
 import { allouerFefo, derogeFefo, statutDluo, niveauStock, Candidat } from '../src/domain/fefo';
 
 const now = new Date('2026-11-26T12:00:00Z');
+
 const d = (s: string) => new Date(s);
 const c = (stockId: number, dluo: string | null, disponible: number): Candidat => ({
   stockId,
   dluo: dluo ? d(dluo) : null,
   dateReception: d('2026-01-01'),
   disponible,
+});
+
+test('Coûts nets et moyenne sur sept jours, retours et jours sans mouvement compris', () => {
+  const debut = jourDepot(now);
+  const points = coutsJournaliers([
+    { jour: debut - 6, cout: 21 },
+    { jour: debut, cout: 7 },
+    { jour: debut, cout: -14 },
+    { jour: debut + 2, cout: 14 },
+  ], debut, debut + 2);
+  assert.deepEqual(points.map(p => p.cout), [-7, 0, 14]);
+  assert.deepEqual(points.map(p => p.moyenne), [2, -1, 1]);
+  assert.equal(points[0].date.toISOString(), '2026-11-26T00:00:00.000Z');
 });
 
 test('conversion without floating point drift', () => {

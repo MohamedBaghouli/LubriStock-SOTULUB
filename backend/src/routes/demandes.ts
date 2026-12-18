@@ -1,3 +1,5 @@
+import { marquerArchives } from '../services/archives';
+import { transactionNotifications } from '../services/notifications';
 import { Router } from 'express';
 import { prisma } from '../db';
 import { z } from 'zod';
@@ -49,9 +51,16 @@ demandeRoutes.post(
   maintenance,
   h(async (req, res) => {
     const { version } = revision.parse(req.body);
-    await prisma.demande.updateMany({
-      where: { id: entier.parse(req.params.id), demandeur_id: req.user.id, version },
-      data: { vue_par_demandeur: true },
+    const id = entier.parse(req.params.id);
+    await transactionNotifications(async tx => {
+      const { count } = await tx.demande.updateMany({
+        where: { id, demandeur_id: req.user.id, version }, data: { vue_par_demandeur: true },
+      });
+      if (!count) return;
+      const where = { destinataire_id: req.user.id, categorie: 'DEMANDE' as const, source_id: id, version, vue_le: null };
+      const data = { vue_le: new Date() };
+      await tx.notification.updateMany({ where, data });
+      await tx.notificationArchive.updateMany({ where: { ...where, motif: 'MASQUEE' }, data });
     });
     res.json({ ok: true });
   }),
@@ -59,7 +68,7 @@ demandeRoutes.post(
 demandeRoutes.get(
   '/demandes',
   h(async (req, res) => {
-    res.json(await demandesVisibles(req.user));
+    res.json(await marquerArchives('Demande', await demandesVisibles(req.user)));
   }),
 );
 demandeRoutes.post(

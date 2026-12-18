@@ -22,6 +22,7 @@ const filtres = z
         'Demande',
         'Intervention',
         'Equipement',
+        'Notification',
       ])
       .optional(),
     acteur: z.coerce.number().int().positive().max(2147483647).optional(),
@@ -29,13 +30,15 @@ const filtres = z
     debut: z.iso.date().optional(),
     fin: z.iso.date().optional(),
     page: z.coerce.number().int().positive().max(10000000).default(1),
+    tri: z.enum(['date', 'acteur', 'domaine', 'action', 'cible']).default('date'),
+    sens: z.enum(['asc', 'desc']).default('desc'),
     export: z.literal('csv').optional(),
   })
   .strict();
 
 journalRoutes.get(
   '/journal',
-  autoriser(),
+  autoriser('ADMIN'),
   h(async (req, res) => {
     const f = filtres.parse(req.query);
     if (f.debut && f.fin && f.debut > f.fin)
@@ -57,7 +60,7 @@ journalRoutes.get(
     const [total, lignes] = await prisma.$transaction(
       [
         prisma.journal.count({ where }),
-        prisma.journal.findMany({ where, orderBy: [{ date: 'desc' }, { id: 'desc' }], skip, take: taille }),
+        prisma.journal.findMany({ where, orderBy: [{ [f.tri]: f.sens }, { id: 'desc' }], skip, take: taille }),
       ],
       { isolationLevel: 'RepeatableRead' },
     );

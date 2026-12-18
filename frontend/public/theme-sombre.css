@@ -1,0 +1,26 @@
+/* Palette partagée entre l’application et les pages statiques. */
+@media screen {
+  html[data-mode='dark'] {
+    color-scheme: dark;
+    --mist: black;
+    --navy: black;
+    --paper: hsl(0 0% 6%);
+    --entete: hsl(0 0% 11%);
+    --line: hsl(0 0% 18%);
+    --contour: hsl(0 0% 36%);
+    --ink: hsl(40 25% 97%);
+    --muted: hsl(35 7% 74%);
+    --orange: hsl(26 100% 56%);
+    --gold: hsl(45 100% 62%);
+    --action: var(--orange);
+    --hover: hsl(32 100% 64%);
+    --sur-action: black;
+    --teal: var(--orange);
+    --deep: var(--gold);
+    --soft: hsl(28 63% 12%);
+    --rouge: hsl(4 95% 70%);
+    --shadow: 0 .3rem .95rem rgb(0 0 0 / 35%);
+    accent-color: var(--orange);
+    background-color: var(--mist);
+  }
+}

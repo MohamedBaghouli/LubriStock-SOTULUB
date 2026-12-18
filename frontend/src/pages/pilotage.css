@@ -34,7 +34,7 @@
   border-color: var(--action);
 }
 .synthese > div:first-child :is(strong, span, small) {
-  color: white;
+  color: var(--sur-action);
 }
 .synthese strong {
   font-size: clamp(1.05rem, 1.55vw, 1.5rem);

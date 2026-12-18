@@ -1,3 +1,5 @@
+import { tr, locale } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 // Copyright (c) Meta Platforms, Inc. and affiliates.
 // Adaptation du tableau de bord Astryx à la navigation LubriStock.
 import { useState } from 'react';
@@ -13,7 +15,8 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useApi, qte, nombre, unite, jour } from '../lib';
-import { Bouton, Carte, Champ, Erreur, Recherche, Table } from '../components/ui';
+import { Bouton, Carte, Champ, Erreur, Table, cellule } from '../components/ui';
+import { Table as Matrice, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { Modal, Confirmer, notifier } from '../components/Modal';
 import { Edition } from './Commandes';
 import type { User, Produit, Fournisseur } from '../types';
@@ -63,12 +66,12 @@ const etats: Record<number, string> = {
 };
 const ordre = [3, 2, 1, 0, -1];
 const duree = (l: Ligne) =>
-  l.libre === 0 ? '0 j' : l.net > 0 ? nombre(Math.floor((30 * l.libre) / l.net)) + ' j' : '—';
-const pct = (v: number) => v.toLocaleString('fr-FR', { style: 'percent', maximumFractionDigits: 1 });
+  l.libre === 0 ? tr('0 j') : l.net > 0 ? nombre(Math.floor((30 * l.libre) / l.net)) + tr(' j') : '—';
+const pct = (v: number) => v.toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 1 });
 function Risque({ niveau }: { niveau: number }) {
   return (
     <strong className="ia-risque" data-niveau={niveau}>
-      {etats[niveau]}
+      {tr(etats[niveau])}
     </strong>
   );
 }
@@ -76,33 +79,32 @@ function Explication({ ligne: l }: { ligne: Ligne }) {
   return (
     <VStack gap={3}>
       <HStack hAlign="between" vAlign="center">
-        <h3>Risque à 30 jours</h3>
+        <h3>{tr("Risque à 30 jours")}</h3>
         <Risque niveau={l.risque} />
       </HStack>
       <dl className="ia-reperes">
         <section>
-          <dt>Stock libre</dt>
+          <dt>{tr("Stock libre")}</dt>
           <dd>{qte(l.libre, l.unite)}</dd>
         </section>
         <section>
-          <dt>Sorties nettes</dt>
+          <dt>{tr("Sorties nettes")}</dt>
           <dd>{qte(l.net, l.unite)}</dd>
         </section>
         <section>
-          <dt>Autonomie</dt>
+          <dt>{tr("Autonomie")}</dt>
           <dd>{duree(l)}</dd>
         </section>
       </dl>
       {l.risque === 3 ? (
-        <p>Le stock libre est déjà épuisé. Ce constat est indépendant du modèle.</p>
+        <p>{tr("Le stock libre est déjà épuisé. Ce constat est indépendant du modèle.")}</p>
       ) : l.risque === -1 ? (
         <p>
-          Les sorties nettes des 30 derniers jours sont nulles. La consommation ne permet pas de calculer une
-          autonomie.
+          {tr("Les sorties nettes des 30 derniers jours sont nulles. La consommation ne permet pas de calculer une autonomie.")}
         </p>
       ) : (
         <>
-          <h3>Décisions de l’arbre</h3>
+          <h3>{tr("Décisions de l’arbre")}</h3>
           <ol className="ia-chemin">
             {l.chemin.map((e, i) => (
               <li key={i}>
@@ -111,8 +113,7 @@ function Explication({ ligne: l }: { ligne: Ligne }) {
             ))}
           </ol>
           <p className="ia-note">
-            Les valeurs sont arrondies pour la lecture. Le délai de 31 jours indique qu’aucune livraison datée
-            n’est attendue dans les 30 jours.
+            {tr("Les valeurs sont arrondies pour la lecture. Le délai de 31 jours indique qu’aucune livraison datée n’est attendue dans les 30 jours.")}
           </p>
         </>
       )}
@@ -128,17 +129,17 @@ function Synthese({ lignes }: { lignes: Ligne[] }) {
     <section className="ia-synthese">
       <article className="carte ia-priorite">
         <HStack hAlign="between" vAlign="center">
-          <h2>À traiter en priorité</h2>
+          <h2>{tr("À traiter en priorité")}</h2>
           <CircleAlert size={21} />
         </HStack>
         <strong>
-          {prioritaires} <small>sur {total}</small>
+          {prioritaires} <small>{tr("sur")} {total}</small>
         </strong>
         <p>
-          {compte(3)} en rupture · {compte(2)} à risque élevé
+          {compte(3)} {tr("en rupture ·")} {compte(2)} {tr("à risque élevé")}
         </p>
         <a href="#/ia/predictions?filtre=urgent">
-          Examiner les priorités <ArrowUpRight size={16} />
+          {tr("Examiner les priorités")} <ArrowUpRight size={16} />
         </a>
       </article>
       <article className="carte ia-repartition">
@@ -170,11 +171,11 @@ function Synthese({ lignes }: { lignes: Ligne[] }) {
             {total}
           </text>
           <text x="60" y="77" textAnchor="middle">
-            produits
+            {tr("produits")}
           </text>
         </svg>
         <section>
-          <h2>Répartition des risques</h2>
+          <h2>{tr("Répartition des risques")}</h2>
           {ordre.map((n) => (
             <a href={'#/ia/predictions?filtre=' + n} className="ia-legende" key={n}>
               <Risque niveau={n} />
@@ -184,18 +185,18 @@ function Synthese({ lignes }: { lignes: Ligne[] }) {
         </section>
       </article>
       <article className="carte ia-guide">
-        <h2>Comment lire le risque</h2>
+        <h2>{tr("Comment lire le risque")}</h2>
         <p>
-          <b>Élevé</b> · épuisement prévu sous 7 jours.
+          <b>{tr("Élevé")}</b> {tr("· épuisement prévu sous 7 jours.")}
         </p>
         <p>
-          <b>Moyen</b> · entre 8 et 30 jours.
+          <b>{tr("Moyen")}</b> {tr("· entre 8 et 30 jours.")}
         </p>
         <p>
-          <b>Faible</b> · au-delà de 30 jours.
+          <b>{tr("Faible")}</b> {tr("· au-delà de 30 jours.")}
         </p>
         <p className="ia-note">
-          Le seuil d’alerte du catalogue décrit le stock actuel. L’arbre estime son évolution.
+          {tr("Le seuil d’alerte du catalogue décrit le stock actuel. L’arbre estime son évolution.")}
         </p>
       </article>
     </section>
@@ -223,64 +224,48 @@ function Liste({
   );
   return (
     <section className="carte registre">
-      <header className="barre">
-        <h2>{analyse ? 'Produits à surveiller' : 'Prédictions par produit'}</h2>
-        {analyse ? (
-          <a className="lien" href="#/ia/predictions">
-            Toutes les prédictions
-          </a>
-        ) : (
-          <>
-            <Recherche nom="Code ou désignation" valeur={mot} modifier={chercher} />
-            <select
-              className="champ"
-              aria-label="Risque"
-              value={filtre}
-              onChange={(e) => filtrer(e.target.value)}
-            >
-              <option value="">Tous les risques</option>
-              <option value="urgent">Prioritaires</option>
-              {ordre.map((n) => (
-                <option key={n} value={n}>
-                  {etats[n]}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-      </header>
+      <h2 className="px-4 pt-3 font-semibold">{analyse ? tr('Produits à surveiller') : tr('Prédictions par produit')}</h2>
+      <BarreFiltres
+        label={tr("Filtres des prédictions")}
+        recherche={analyse ? undefined : { nom: tr('Code ou désignation'), valeur: mot, modifier: chercher }}
+        filtres={analyse ? [] : [{ label: tr('Risque'), value: filtre, onChange: filtrer, options: [
+          { value: '', label: tr('Tous les risques') }, { value: 'urgent', label: tr('Prioritaires') }, ...ordre.map(value => ({ value: String(value), label: tr(etats[value]) })),
+        ] }]}
+        reinitialiser={!analyse && (mot || filtre) ? () => { chercher(''); filtrer(''); } : undefined}
+        actions={[analyse && { label: tr('Toutes les prédictions'), href: '#/ia/predictions' }]}
+      />
       <Table
         key={mot + filtre}
         taille={analyse ? 5 : 10}
         nom="produit"
         colonnes={[
-          'Produit',
-          'Stock libre',
-          'Sorties nettes · 30 j',
-          'Autonomie',
-          'Risque',
-          ...(gestion && !analyse ? ['Achat conseillé'] : []),
+          tr('Produit'),
+          tr('Stock libre'),
+          tr('Sorties nettes · 30 j'),
+          tr('Autonomie'),
+          tr('Risque'),
+          ...(gestion && !analyse ? [tr('Achat conseillé')] : []),
           '',
         ]}
         lignes={visibles.map((l) => [
-          <>
+          cellule(l.code, <>
             <b>{l.code}</b>
             <small>{l.designation}</small>
-          </>,
-          qte(l.libre, l.unite),
-          qte(l.net, l.unite),
-          duree(l),
-          <Risque niveau={l.risque} />,
-          ...(gestion && !analyse ? [l.achat?.quantite ? qte(l.achat.quantite, l.unite) : '—'] : []),
-          <button className="lien" onClick={() => ouvrir(l)} aria-label={'Expliquer ' + l.code}>
-            Détails <ArrowUpRight size={15} />
+          </>),
+          cellule(l.libre, qte(l.libre, l.unite)),
+          cellule(l.net, qte(l.net, l.unite)),
+          cellule(l.libre === 0 ? 0 : l.net > 0 ? 30 * l.libre / l.net : null, duree(l)),
+          cellule(l.risque, <Risque niveau={l.risque} />),
+          ...(gestion && !analyse ? [cellule(l.achat?.quantite, l.achat?.quantite ? qte(l.achat.quantite, l.unite) : '—')] : []),
+          <button className="lien" onClick={() => ouvrir(l)} aria-label={tr('Expliquer ') + l.code}>
+            {tr("Détails")} <ArrowUpRight size={15} />
           </button>,
         ])}
       />
     </section>
   );
 }
-function Details({ l, fermer, actualiser }: { l: Ligne; fermer: () => void; actualiser: () => void }) {
+function Details({ edition, l, fermer, actualiser }: { edition: boolean; l: Ligne; fermer: () => void; actualiser: () => void }) {
   const [commande, preparer] = useState(false);
   const produits = useApi<Produit[]>(commande ? '/produits' : null);
   const fournisseurs = useApi<Fournisseur[]>(commande ? '/fournisseurs' : null);
@@ -301,20 +286,20 @@ function Details({ l, fermer, actualiser }: { l: Ligne; fermer: () => void; actu
       <VStack gap={3}>
         <Explication ligne={l} />
         <p>
-          Réservé · {qte(l.reserve, l.unite)}. Livraisons prévues sous 30 jours · {qte(l.attendu, l.unite)}.
+          {tr("Réservé ·")} {qte(l.reserve, l.unite)}{tr(". Livraisons prévues sous 30 jours ·")} {qte(l.attendu, l.unite)}.
         </p>
         {a && (
           <section className="ia-conseil">
-            <h3>Recommandation d’achat</h3>
+            <h3>{tr("Recommandation d’achat")}</h3>
             <p>
               {a.quantite > 0
-                ? 'Préparer une commande de ' + qte(a.quantite, l.unite) + '.'
-                : 'Aucune quantité supplémentaire selon les règles de stock.'}{' '}
-              {a.urgence && 'Vérifier la disponibilité auprès du fournisseur.'}
+                ? tr('Préparer une commande de ') + qte(a.quantite, l.unite) + '.'
+                : tr('Aucune quantité supplémentaire selon les règles de stock.')}{' '}
+              {a.urgence && tr('Vérifier la disponibilité auprès du fournisseur.')}
             </p>
             <p className="ia-note">
-              Délai habituel · {a.delai === null ? 'inconnu' : a.delai + ' j'}. Reliquats déduits ·{' '}
-              {qte(a.ouvert, l.unite)}. Calcul basé sur le stock cible, les seuils et la consommation.
+              {tr("Délai habituel ·")} {a.delai === null ? 'inconnu' : a.delai + tr(' j')}{tr(". Reliquats déduits ·")}{' '}
+              {qte(a.ouvert, l.unite)}{tr(". Calcul basé sur le stock cible, les seuils et la consommation.")}
             </p>
           </section>
         )}
@@ -322,23 +307,23 @@ function Details({ l, fermer, actualiser }: { l: Ligne; fermer: () => void; actu
           message={
             produits.erreur ||
             fournisseurs.erreur ||
-            (commande && produits.data && !produit ? 'Produit indisponible.' : '')
+            (commande && produits.data && !produit ? tr('Produit indisponible.') : '')
           }
         />
       </VStack>
       <footer className="pied-modal">
         <Bouton secondaire onClick={fermer}>
-          Fermer
+          {tr("Fermer")}
         </Bouton>
-        {a && (
+        {edition && a && (
           <a className="btn btn-2" onClick={fermer} href={'#/ia/simulation?produit=' + l.id}>
-            Simuler
+            {tr("Simuler")}
           </a>
         )}
-        {a && a.quantite > 0 && (
+        {edition && a && a.quantite > 0 && (
           <Bouton disabled={commande} onClick={() => preparer(true)}>
             <ShoppingCart size={16} />
-            Préparer la commande
+            {tr("Préparer la commande")}
           </Bouton>
         )}
       </footer>
@@ -372,7 +357,7 @@ function Simulation({ lignes }: { lignes: Ligne[] }) {
   const u = ' (' + unite(l.unite) + ')';
   return (
     <section className="ia-duo">
-      <Carte titre="Scénario de consommation">
+      <Carte titre={tr("Scénario de consommation")}>
         <form
           key={l.id}
           onChange={() => {
@@ -396,7 +381,7 @@ function Simulation({ lignes }: { lignes: Ligne[] }) {
           }}
         >
           <fieldset disabled={attente} className="space-y-4">
-            <Champ label="Produit">
+            <Champ label={tr("Produit")}>
               <select
                 name="produit_id"
                 value={l.id}
@@ -411,20 +396,19 @@ function Simulation({ lignes }: { lignes: Ligne[] }) {
               </select>
             </Champ>
             <section className="grid gap-3 sm:grid-cols-2">
-              {champ('libre', 'Stock libre' + u, l.libre)}
-              {champ('net', 'Sorties nettes sur 30 j' + u, l.net)}
-              {champ('frequence', 'Jours avec sortie sur 30', l.frequence || 1, true)}
-              {champ('attendu', 'Livraison prévue' + u, l.attendu)}
+              {champ('libre', tr('Stock libre') + u, l.libre)}
+              {champ('net', tr('Sorties nettes sur 30 j') + u, l.net)}
+              {champ('frequence', tr('Jours avec sortie sur 30'), l.frequence || 1, true)}
+              {champ('attendu', tr('Livraison prévue') + u, l.attendu)}
               {champ(
                 'arrivee',
-                'Délai de livraison en jours',
+                tr('Délai de livraison en jours'),
                 l.arrivee <= 30 ? l.arrivee : Math.max(1, Math.min(l.achat?.delai ?? 7, 30)),
                 true,
               )}
             </section>
             <p className="ia-note">
-              Le délai intervient si une quantité est attendue. Cette simulation ne crée aucun mouvement ni
-              commande.
+              {tr("Le délai intervient si une quantité est attendue. Cette simulation ne crée aucun mouvement ni commande.")}
             </p>
             <HStack gap={2}>
               <button
@@ -435,23 +419,23 @@ function Simulation({ lignes }: { lignes: Ligne[] }) {
                   signaler('');
                 }}
               >
-                Réinitialiser
+                {tr("Réinitialiser")}
               </button>
               <button className="btn" type="submit">
                 <SlidersHorizontal size={16} />
-                {attente ? 'Calcul…' : 'Simuler'}
+                {attente ? tr('Calcul…') : tr('Simuler')}
               </button>
             </HStack>
             <Erreur message={erreur} />
           </fieldset>
         </form>
       </Carte>
-      <Carte titre={test ? 'Résultat de la simulation' : 'Situation actuelle'}>
+      <Carte titre={test ? tr('Résultat de la simulation') : tr('Situation actuelle')}>
         <section aria-live="polite">
           <Explication ligne={test ?? l} />
           {test && (
             <p className="ia-conseil mt-4">
-              Situation initiale · {etats[l.risque]} · {duree(l)} d’autonomie
+              {tr("Situation initiale ·")} {tr(etats[l.risque])} · {duree(l)} {tr("d’autonomie")}
             </p>
           )}
         </section>
@@ -473,8 +457,8 @@ function Branche({ n, branche = '' }: { n: Noeud; branche?: string }) {
           <b>{branche}</b> {n.variable} ≤ {nombre(n.seuil)} ? <small>({n.effectif})</small>
         </summary>
         <ul>
-          <Branche n={n.oui} branche="Oui" />
-          <Branche n={n.non} branche="Non" />
+          <Branche n={n.oui} branche={tr("Oui")} />
+          <Branche n={n.non} branche={tr("Non")} />
         </ul>
       </details>
     </li>
@@ -484,94 +468,91 @@ function Performance({ admin, actualiser }: { admin: boolean; actualiser: () => 
   const { data: r, erreur, recharger } = useApi<Rapport>('/ia/performance', true);
   const [confirme, ouvrir] = useState(false);
   if (erreur) return <Erreur message={erreur} />;
-  if (!r) return <p role="status">Calcul des indicateurs…</p>;
-  const indicateurs = { exactitude: 'Exactitude', precision: 'Précision', rappel: 'Rappel', f1: 'Score F1' };
+  if (!r) return <p role="status">{tr("Calcul des indicateurs…")}</p>;
+  const indicateurs = { exactitude: tr('Exactitude'), precision: tr('Précision'), rappel: tr('Rappel'), f1: tr('Score F1') };
   return (
     <VStack gap={4}>
       <section className="carte ia-bilan">
         <section>
-          <h2>Arbre de décision · profondeur {r.profondeur}</h2>
+          <h2>{tr("Arbre de décision · profondeur")} {r.profondeur}</h2>
           <p>
-            Entraîné le {jour(r.date)} · {r.apprentissage} exemples d’apprentissage · {r.test} de test
+            {tr("Entraîné le")} {jour(r.date)} · {r.apprentissage} {tr("exemples d’apprentissage ·")} {r.test} {tr("de test")}
           </p>
           <p className="ia-note">
             {r.source === 'simulation'
-              ? 'Évaluation sur données simulées. Les résultats ne mesurent pas la performance à l’usine.'
-              : 'Évaluation sur le journal du dépôt.'}{' '}
-            {r.historique} observations du dépôt lors du dernier entraînement.
+              ? tr('Évaluation sur données simulées. Les résultats ne mesurent pas la performance à l’usine.')
+              : tr('Évaluation sur le journal du dépôt.')}{' '}
+            {r.historique} {tr("observations du dépôt lors du dernier entraînement.")}
           </p>
         </section>
         {admin && (
           <Bouton secondaire onClick={() => ouvrir(true)}>
             <RefreshCw size={16} />
-            Réentraîner
+            {tr("Réentraîner")}
           </Bouton>
         )}
       </section>
       {confirme && (
         <Confirmer
-          titre="Réentraîner le modèle"
-          texte="Les 24 dernières périodes complètes du dépôt seront analysées. Si les données sont insuffisantes, le modèle restera en démonstration ou conservera le dernier apprentissage du dépôt."
-          bouton="Réentraîner"
+          titre={tr("Réentraîner le modèle")}
+          texte={tr("Les 24 dernières périodes complètes du dépôt seront analysées. Si les données sont insuffisantes, le modèle restera en démonstration ou conservera le dernier apprentissage du dépôt.")}
+          bouton={tr("Réentraîner")}
           fermer={() => ouvrir(false)}
           action={async () => {
             await api('/ia/entrainer', 'POST', {});
-            notifier('Entraînement terminé.');
+            notifier(tr('Entraînement terminé.'));
             recharger();
             actualiser();
           }}
         />
       )}
       <section className="ia-duo">
-        <Carte titre="Comparaison des méthodes">
+        <Carte titre={tr("Comparaison des méthodes")}>
           <Table
-            colonnes={['Indicateur', 'Arbre', 'Autonomie']}
+            colonnes={[tr('Indicateur'), tr('Arbre'), tr('Autonomie')]}
             lignes={(Object.keys(indicateurs) as (keyof typeof indicateurs)[]).map((k) => [
               indicateurs[k],
-              pct(r.mesures[k]),
-              pct(r.reference[k]),
+              cellule(r.mesures[k], pct(r.mesures[k])),
+              cellule(r.reference[k], pct(r.reference[k])),
             ])}
           />
           <p className="ia-note mt-3">
-            18 périodes de 30 jours pour apprendre, puis 6 pour tester. La référence utilise le stock libre
-            divisé par les sorties nettes quotidiennes. Précision, rappel et F1 sont des moyennes par classe.
+            {tr("18 périodes de 30 jours pour apprendre, puis 6 pour tester. La référence utilise le stock libre divisé par les sorties nettes quotidiennes. Précision, rappel et F1 sont des moyennes par classe.")}
           </p>
         </Carte>
-        <Carte titre="Matrice de confusion">
-          <table className="ia-matrice">
-            <thead>
-              <tr>
-                <th>Observé ↓</th>
+        <Carte titre={tr("Matrice de confusion")}>
+          <Matrice className="ia-matrice" aria-label={tr("Matrice de confusion")}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tr("Observé ↓")}</TableHead>
                 {[0, 1, 2].map((k) => (
-                  <th scope="col" key={k}>
-                    {etats[k]}
-                  </th>
+                  <TableHead scope="col" key={k}>
+                    {tr(etats[k])}
+                  </TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {r.mesures.matrice.map((ligne, i) => (
-                <tr key={i}>
-                  <th scope="row">{etats[i]}</th>
+                <TableRow key={i}>
+                  <TableHead scope="row">{tr(etats[i])}</TableHead>
                   {ligne.map((val, j) => (
-                    <td key={j} data-ok={i === j}>
+                    <TableCell key={j} data-ok={i === j}>
                       {val}
-                    </td>
+                    </TableCell>
                   ))}
-                </tr>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Matrice>
           <p className="ia-note mt-3">
-            Chaque colonne représente le risque prédit. La diagonale indique le nombre de classifications
-            correctes.
+            {tr("Chaque colonne représente le risque prédit. La diagonale indique le nombre de classifications correctes.")}
           </p>
         </Carte>
       </section>
-      <Carte titre="Arbre appris">
+      <Carte titre={tr("Arbre appris")}>
         <p className="ia-note mb-3">
-          Dépliez les branches pour suivre les décisions. Les effectifs d’apprentissage figurent entre
-          parenthèses.
+          {tr("Dépliez les branches pour suivre les décisions. Les effectifs d’apprentissage figurent entre parenthèses.")}
         </p>
         <ul className="ia-arbre">
           <Branche n={r.arbre} />
@@ -583,12 +564,12 @@ function Performance({ admin, actualiser }: { admin: boolean; actualiser: () => 
 export default function Intelligence({ user, onglet }: { user: User; onglet?: string }) {
   const gestion = ['ADMIN', 'GESTIONNAIRE_STOCK'].includes(user.role);
   const menus = [
-    ['analyse', 'Analyse des risques'],
-    ['predictions', 'Prédictions'],
+    ['analyse', tr('Analyse des risques')],
+    ['predictions', tr('Prédictions')],
     ...(gestion
       ? [
-          ['simulation', 'Simulation'],
-          ['performance', 'Performance du modèle'],
+          ...(user.role === 'GESTIONNAIRE_STOCK' ? [['simulation', tr('Simulation')]] : []),
+          ['performance', tr('Performance du modèle')],
         ]
       : []),
   ];
@@ -598,7 +579,7 @@ export default function Intelligence({ user, onglet }: { user: User; onglet?: st
   return (
     <section className="ia">
       <VStack gap={4}>
-        <nav className="onglets no-print" aria-label="Intelligence artificielle">
+        <nav className="onglets no-print" aria-label={tr("Intelligence artificielle")}>
           {menus.map(([id, titre]) => (
             <button key={id} aria-pressed={vue === id} onClick={() => (location.hash = '/ia/' + id)}>
               {titre}
@@ -606,7 +587,7 @@ export default function Intelligence({ user, onglet }: { user: User; onglet?: st
           ))}
         </nav>
         {!menus.some(([id]) => id === vue) ? (
-          <Erreur message="Espace non autorisé." />
+          <Erreur message={tr("Espace non autorisé.")} />
         ) : vue === 'performance' ? (
           <Performance admin={user.role === 'ADMIN'} actualiser={recharger} />
         ) : (
@@ -615,11 +596,11 @@ export default function Intelligence({ user, onglet }: { user: User; onglet?: st
               <section className="space-y-3">
                 <Erreur message={erreur} />
                 <Bouton secondaire onClick={recharger}>
-                  Réessayer
+                  {tr("Réessayer")}
                 </Bouton>
               </section>
             ) : !data ? (
-              <p role="status">Analyse du stock en cours…</p>
+              <p role="status">{tr("Analyse du stock en cours…")}</p>
             ) : (
               <>
                 <aside className="ia-source">
@@ -627,21 +608,20 @@ export default function Intelligence({ user, onglet }: { user: User; onglet?: st
                   <p>
                     {data.source === 'simulation' ? (
                       <>
-                        <b>Modèle de démonstration</b> · Apprentissage sur données simulées, prévisions sur le
-                        stock du dépôt.
+                        <b>{tr("Modèle de démonstration")}</b> {tr("· Apprentissage sur données simulées, prévisions sur le stock du dépôt.")}
                       </>
                     ) : (
                       <>
-                        <b>Modèle du dépôt</b> · Entraîné le {jour(data.date)} sur l’historique local.
+                        <b>{tr("Modèle du dépôt")}</b> {tr("· Entraîné le")} {jour(data.date)} {tr("sur l’historique local.")}
                       </>
                     )}
                   </p>
-                  <button className="outil" aria-label="Actualiser" onClick={recharger}>
+                  <button className="outil" aria-label={tr("Actualiser")} onClick={recharger}>
                     <RefreshCw size={17} />
                   </button>
                 </aside>
                 {!data.lignes.length ? (
-                  <Carte>Aucun produit actif à analyser.</Carte>
+                  <Carte>{tr("Aucun produit actif à analyser.")}</Carte>
                 ) : vue === 'simulation' ? (
                   <Simulation lignes={data.lignes} />
                 ) : (
@@ -655,14 +635,12 @@ export default function Intelligence({ user, onglet }: { user: User; onglet?: st
                       ouvrir={ouvrir}
                     />
                     <p className="ia-note">
-                      Autonomie calculée sur les sorties nettes des 30 derniers jours, sans livraison future.
-                      Les prédictions tiennent compte des livraisons datées à venir. Un produit sans
-                      consommation nette reste non estimé.
+                      {tr("Autonomie calculée sur les sorties nettes des 30 derniers jours, sans livraison future. Les prédictions tiennent compte des livraisons datées à venir. Un produit sans consommation nette reste non estimé.")}
                     </p>
                   </>
                 )}
                 {selection && (
-                  <Details l={selection} fermer={() => ouvrir(undefined)} actualiser={recharger} />
+                  <Details edition={user.role === 'GESTIONNAIRE_STOCK'} l={selection} fermer={() => ouvrir(undefined)} actualiser={recharger} />
                 )}
               </>
             )}

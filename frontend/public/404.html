@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr" data-type="software" data-motion="live" data-radius="soft" data-buttons="solid">
+  <head>
+    <meta charset="utf-8" />
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/theme-sombre.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>404 · Page introuvable | LubriStock</title>
+    <meta name="description" content="La page demandée est introuvable. Revenez à l’accueil de LubriStock." />
+    <meta name="robots" content="noindex" />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <meta name="theme-color" content="hsl(213 55% 13%)" />
+    <link rel="icon" href="/sotulub/logo.png" />
+    <link rel="stylesheet" href="/404.css" />
+    <link rel="stylesheet" href="/assets/motion/motion.css" />
+    <link rel="stylesheet" href="/assets/moments/cursor-spotlight/moment.css" />
+    <link rel="modulepreload" href="/assets/moments/lib.js" />
+    <link rel="modulepreload" href="/assets/moments/cursor-spotlight/moment.js" />
+    <script>
+      document.documentElement.classList.add('m-enter');
+      setTimeout(() => document.documentElement.classList.add('m-enter-done'), 700);
+    </script>
+    <script type="module" src="/assets/motion/motion.js"></script>
+    <script type="module" src="/assets/moments/moments.js"></script>
+  </head>
+  <body data-moment="cursor-spotlight" data-moment-opts='{"rest":[0.55,0.42],"radius":330,"grid":false}'>
+    <main>
+      <section class="hero hero--photo" data-enter aria-labelledby="titre">
+        <picture class="hero__bg">
+          <source srcset="/sotulub/pont4.webp" type="image/webp" />
+          <img src="/sotulub/pont4.jpeg" alt="" width="2336" height="1756" fetchpriority="high"
+            data-source="client" data-subject="Pont de Bizerte" />
+        </picture>
+        <header class="wrap">
+          <p class="marque">
+            <img src="/sotulub/logo.png" alt="SOTULUB" width="821" height="830"
+              data-source="client" data-subject="Logo SOTULUB" />
+            LubriStock
+          </p>
+          <p class="code">Erreur 404</p>
+          <h1 id="titre" data-enter-whole>Page introuvable</h1>
+          <p>Cette page a été déplacée ou n’existe plus.</p>
+          <a class="btn btn--primary" href="/">
+            <svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
+              <path class="m-arrow__stem" d="M1 6h7" />
+              <path class="m-arrow__head" d="m5 2 4 4-4 4" />
+            </svg>
+            Retour à l’accueil
+          </a>
+        </header>
+      </section>
+    </main>
+  </body>
+</html>

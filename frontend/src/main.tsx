@@ -1,13 +1,18 @@
+import './index.css';
 import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
 import { Theme } from '@astryxdesign/core/theme';
 import { themes, defaultThemeSlug } from './astryx-themes';
-import { StrictMode, useState } from 'react';
+import { appliquerLangue, langue, suivreLangue } from './i18';
+import { StrictMode, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
-import './index.css';
+import { Notifications } from './components/Modal';
+
+appliquerLangue();
 
 function Racine() {
+  useSyncExternalStore(suivreLangue, langue);
   const [sombre, setSombre] = useState(() => document.documentElement.dataset.mode === 'dark');
   function changer() {
     const mode = sombre ? 'light' : 'dark';
@@ -22,13 +27,9 @@ function Racine() {
   return (
     <Theme theme={themes[defaultThemeSlug]} mode={sombre ? 'dark' : 'light'}>
       <App sombre={sombre} changer={changer} />
+      <Notifications sombre={sombre} />
     </Theme>
   );
-}
-try {
-  document.documentElement.dataset.mode = localStorage.getItem('lubristock-mode') === 'dark' ? 'dark' : 'light';
-} catch {
-  document.documentElement.dataset.mode = 'light';
 }
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

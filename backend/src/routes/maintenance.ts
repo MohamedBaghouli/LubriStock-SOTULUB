@@ -1,3 +1,4 @@
+import { exigerActif, marquerArchives } from '../services/archives';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, operation } from '../db';
@@ -7,7 +8,7 @@ import { verrouiller } from '../services/mouvements';
 import { aujourdHui } from '../domain/calendrier';
 
 export const maintenanceRoutes = Router();
-const lecture = autoriser('MAINTENANCE', 'GESTIONNAIRE_STOCK');
+const lecture = autoriser('ADMIN', 'MAINTENANCE', 'GESTIONNAIRE_STOCK');
 const edition = autoriser('MAINTENANCE');
 const id = z.coerce.number().int().positive().max(2147483647);
 const machine = z
@@ -43,7 +44,7 @@ maintenanceRoutes.put(
   h(async (req, res) => {
     const { version, ...valeurs } = machine.extend({ version: id }).parse(req.body);
     const r = await operation(req.user.id, tx => tx.equipement.updateMany({
-      where: { id: id.parse(req.params.id), version },
+      where: { id: id.parse(req.params.id), version, actif: true },
       data: { ...valeurs, version: { increment: 1 } },
     }));
     verifier(r.count);
@@ -76,7 +77,7 @@ maintenanceRoutes.get(
     });
     const jour = aujourdHui().getTime();
     res.json(
-      lignes.map((l) => ({ ...l, quantite: Number(l.quantite), jours: (l.echeance.getTime() - jour) / 86400000 })),
+      await marquerArchives('Intervention', lignes.map((l) => ({ ...l, quantite: Number(l.quantite), jours: (l.echeance.getTime() - jour) / 86400000 }))),
     );
   }),
 );
@@ -87,6 +88,7 @@ maintenanceRoutes.post(
     const d = planning.parse(req.body);
     const ligne = await operation(req.user.id, async (tx) => {
       await verrouiller(tx, d.produit_id);
+      await exigerActif(tx, 'Equipement', d.equipement_id);
       const p = await tx.produit.findUniqueOrThrow({ where: { id: d.produit_id } });
       if (!p.actif) throw new ErreurMetier('Produit désactivé.', 409);
       return tx.intervention.create({ data: { ...d, createur_id: req.user.id } });

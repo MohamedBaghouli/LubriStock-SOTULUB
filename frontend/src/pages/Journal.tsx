@@ -1,7 +1,9 @@
+import { tr, locale } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, History, RefreshCw, RotateCcw } from 'lucide-react';
+import { Download, History, RefreshCw } from 'lucide-react';
 import { Modal } from '../components/Modal';
-import { Bouton, Erreur, Recherche, Table } from '../components/ui';
+import { Erreur, Table } from '../components/ui';
 import { api } from '../api';
 import { exporterCsv, libelle, useApi } from '../lib';
 import type { Compte } from './Utilisateurs';
@@ -19,6 +21,7 @@ const domaines: Record<string, string> = {
   LigneInventaire: 'Ligne d’inventaire',
   Demande: 'Demande',
   Equipement: 'Équipement',
+  Notification: 'Notification',
   Intervention: 'Intervention',
 };
 type Valeurs = Record<string, string | boolean | number | null> | null;
@@ -36,12 +39,12 @@ type Entree = {
   apres: Valeurs;
 };
 type Resultat = { total: number; taille: number; lignes: Entree[] };
-const format = new Intl.DateTimeFormat('fr-FR', {
+const format = () => new Intl.DateTimeFormat(locale(), {
   timeZone: 'Africa/Tunis',
   dateStyle: 'short',
   timeStyle: 'medium',
 });
-export const horodatage = (date: string) => format.format(new Date(date));
+export const horodatage = (date: string) => format().format(new Date(date));
 const champs: Record<string, string> = {
   role: 'Rôle',
   nom: 'Nom',
@@ -59,10 +62,10 @@ const champs: Record<string, string> = {
   type: 'Type',
   statut: 'Statut',
 };
-const champ = (k: string) => champs[k] ?? libelle(k.replace(/_id$/, ' n°'));
+const champ = (k: string) => champs[k] ? tr(champs[k]) : libelle(k.replace(/_id$/, tr(' n°')));
 function valeur(k: string, v: unknown) {
   if (v == null) return '—';
-  if (typeof v === 'boolean') return v ? 'Oui' : 'Non';
+  if (typeof v === 'boolean') return v ? tr('Oui') : tr('Non');
   if (
     typeof v === 'string' &&
     ['role', 'statut', 'type', 'categorie', 'type_base', 'operation', 'type_grade', 'unite_base'].includes(k)
@@ -78,11 +81,9 @@ function details(v: Valeurs) {
     .join(' | ');
 }
 function Details({ ligne, fermer }: { ligne: Entree; fermer: () => void }) {
-  const [page, choisir] = useState(0);
   const cles = Object.keys(ligne.apres ?? {});
-  const pages = Math.ceil(cles.length / 4);
   return (
-    <Modal lecture titre={ligne.action} icone={History} fermer={fermer}>
+    <Modal lecture titre={tr(ligne.action)} icone={History} fermer={fermer}>
       <div className="space-y-3 pt-3">
         <p>
           <strong>{ligne.acteur}</strong>
@@ -90,79 +91,52 @@ function Details({ ligne, fermer }: { ligne: Entree; fermer: () => void }) {
           {horodatage(ligne.date)}
         </p>
         <p>
-          {domaines[ligne.domaine]} {ligne.cible_id && 'n°' + ligne.cible_id} · <strong>{ligne.cible}</strong>
+          {tr(domaines[ligne.domaine])} {ligne.cible_id && tr('n°') + ligne.cible_id} · <strong>{ligne.cible}</strong>
         </p>
         {cles.length > 0 && (
-          <div className="comparaison">
-            <div>
-              <b>Champ</b>
-              {ligne.avant && <b>Avant</b>}
-              <b>Après</b>
-            </div>
-            {cles.slice(page * 4, page * 4 + 4).map((k) => (
-              <div key={k}>
-                <strong>{champ(k)}</strong>
-                {ligne.avant && <span>{valeur(k, ligne.avant[k])}</span>}
-                <span>{valeur(k, ligne.apres?.[k])}</span>
-              </div>
-            ))}
-          </div>
+          <section className="comparaison">
+            <Table
+              colonnes={[tr('Champ'), ...(ligne.avant ? [tr('Avant')] : []), tr('Après')]}
+              lignes={cles.map(k => [
+                champ(k),
+                ...(ligne.avant ? [valeur(k, ligne.avant[k])] : []),
+                valeur(k, ligne.apres?.[k]),
+              ])}
+              fixes={[1, 2]}
+              taille={4}
+            />
+          </section>
         )}
-        {pages > 1 && <Pagination page={page + 1} pages={pages} aller={(n) => choisir(n - 1)} />}
       </div>
     </Modal>
-  );
-}
-function Pagination({
-  page,
-  pages,
-  aller,
-  total,
-}: {
-  page: number;
-  pages: number;
-  aller: (p: number) => void;
-  total?: number;
-}) {
-  return (
-    <footer className="pagination">
-      {total !== undefined && (
-        <small>
-          {total} événement{total > 1 ? 's' : ''}
-        </small>
-      )}
-      <button disabled={page === 1} aria-label="Page précédente" onClick={() => aller(page - 1)}>
-        <ChevronLeft size={18} />
-      </button>
-      <span className="text-sm">
-        Page {page} sur {pages}
-      </span>
-      <button disabled={page >= pages} aria-label="Page suivante" onClick={() => aller(page + 1)}>
-        <ChevronRight size={18} />
-      </button>
-    </footer>
   );
 }
 const vides = { acteur: '', domaine: '', debut: '', fin: '', recherche: '' };
 export default function Journal({ comptes, initial }: { comptes: Compte[]; initial: string }) {
   const [f, filtrer] = useState({ ...vides, acteur: initial });
   const [page, aller] = useState(1);
+  const [tri, trier] = useState({ id: 'date', desc: true });
+  const [avantTri, memoriser] = useState<{ data: Resultat; page: number }>();
   const [ligne, ouvrir] = useState<Entree>();
   const [envoi, bloquer] = useState(false);
   const [erreur, signaler] = useState('');
   function modifier(changements: Partial<typeof f>) {
     aller(1);
+    memoriser(undefined);
     signaler('');
     filtrer({ ...f, ...changements });
   }
   const url = '/journal?' + new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
-  const journal = useApi<Resultat>(url + '&page=' + page, true);
-  const { data } = journal;
+  const ordre = '&tri=' + tri.id + '&sens=' + (tri.desc ? 'desc' : 'asc');
+  const journal = useApi<Resultat>(url + ordre + '&page=' + page);
+  const attente = !journal.data && !journal.erreur;
+  const precedent = attente ? avantTri : undefined;
+  const data = journal.data ?? precedent?.data;
   async function exporter() {
     bloquer(true);
     signaler('');
     try {
-      const result = await api<Resultat>(url + '&export=csv');
+      const result = await api<Resultat>(url + ordre + '&export=csv');
       exporterCsv(
         'LubriStock-journal',
         result.lignes.map((j) => ({
@@ -171,7 +145,7 @@ export default function Journal({ comptes, initial }: { comptes: Compte[]; initi
           'N° utilisateur': j.acteur_id,
           Utilisateur: j.acteur,
           Rôle: j.role ? libelle(j.role) : '',
-          Domaine: domaines[j.domaine],
+          Domaine: tr(domaines[j.domaine]),
           Action: j.action,
           'N° cible': j.cible_id,
           Cible: j.cible,
@@ -187,108 +161,61 @@ export default function Journal({ comptes, initial }: { comptes: Compte[]; initi
   }
   return (
     <>
-      <section className="barre">
-        <Recherche
-          nom="Nom, action ou référence"
-          valeur={f.recherche}
-          modifier={(recherche) => modifier({ recherche })}
-        />
-        <select
-          className="champ"
-          aria-label="Domaine"
-          value={f.domaine}
-          onChange={(e) => modifier({ domaine: e.target.value })}
-        >
-          <option value="">Tous les domaines</option>
-          {Object.entries(domaines).map(([key, v]) => (
-            <option value={key} key={key}>
-              {v}
-            </option>
-          ))}
-        </select>
-        <select
-          className="champ"
-          aria-label="Utilisateur"
-          value={f.acteur}
-          onChange={(e) => modifier({ acteur: e.target.value })}
-        >
-          <option value="">Tous les utilisateurs</option>
-          {comptes.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nom} · n°{c.id}
-            </option>
-          ))}
-        </select>
-        <Bouton disabled={!data?.total || envoi} onClick={exporter}>
-          <Download size={16} />
-          {envoi ? 'Export…' : 'Exporter CSV'}
-        </Bouton>
-      </section>
+      <BarreFiltres
+        label={tr("Filtres et actions du journal")}
+        recherche={{ nom: tr('Nom, action ou référence'), valeur: f.recherche, modifier: recherche => modifier({ recherche }) }}
+        filtres={[
+          { label: tr('Domaine'), value: f.domaine, onChange: domaine => modifier({ domaine }), options: [
+            { value: '', label: tr('Tous les domaines') }, ...Object.entries(domaines).map(([value, label]) => ({ value, label: tr(label) })),
+          ] },
+          { label: tr('Utilisateur'), value: f.acteur, onChange: acteur => modifier({ acteur }), hasSearch: true, options: [
+            { value: '', label: tr('Tous les utilisateurs') }, ...comptes.map(c => ({ value: String(c.id), label: `${c.nom} · n°${c.id}` })),
+          ] },
+        ]}
+        dates={[
+          { label: tr('Du'), value: f.debut, onChange: debut => modifier({ debut }) },
+          { label: tr('Au'), value: f.fin, onChange: fin => modifier({ fin }) },
+        ]}
+        reinitialiser={() => { modifier(vides); if (initial) location.hash = '/utilisateurs/journal'; }}
+        actions={[
+          { label: tr('Actualiser le journal'), icon: <RefreshCw className="size-4" />, isIconOnly: true, tooltip: tr('Actualiser'), onClick: journal.recharger },
+          { label: tr('Exporter CSV'), icon: <Download className="size-4" />, isDisabled: !data?.total || envoi, isLoading: envoi, onClick: exporter },
+        ]}
+      />
       <section className="carte registre">
-        <div className="barre periode-journal">
-          <label>
-            Du
-            <input
-              aria-label="Du"
-              type="date"
-              className="champ"
-              value={f.debut}
-              onChange={(e) => modifier({ debut: e.target.value })}
-            />
-          </label>
-          <label>
-            Au
-            <input
-              aria-label="Au"
-              type="date"
-              className="champ"
-              value={f.fin}
-              onChange={(e) => modifier({ fin: e.target.value })}
-            />
-          </label>
-          <button
-            className="lien inline-flex items-center gap-1"
-            onClick={() => {
-              modifier(vides);
-              if (initial) location.hash = '/utilisateurs/journal';
-            }}
-          >
-            <RotateCcw size={15} />
-            Réinitialiser
-          </button>
-          <button className="outil ml-auto" aria-label="Actualiser le journal" onClick={journal.recharger}>
-            <RefreshCw />
-          </button>
-        </div>
+
         <Erreur message={journal.erreur || erreur} />
         <Table
-          colonnes={['Date et heure', 'Utilisateur', 'Domaine', 'Action', 'Référence', '']}
-          attente={!data && !journal.erreur}
-          vide="Aucun événement pour ces critères"
+          colonnes={[tr('Date et heure'), tr('Utilisateur'), tr('Domaine'), tr('Action'), tr('Référence'), '']}
+          attente={attente}
+          nom="événement"
+          serveur={{
+            champs: ['date', 'acteur', 'domaine', 'action', 'cible'], tri,
+            page: precedent?.page ?? page, total: data?.total ?? 0, taille: data?.taille ?? 10,
+            aller: n => { memoriser(undefined); aller(n); },
+            trier: nouveau => {
+              if (journal.data) memoriser({ data: journal.data, page });
+              aller(1);
+              trier(nouveau);
+            },
+          }}
+          vide={tr("Aucun événement pour ces critères")}
           lignes={(data?.lignes ?? []).map((j) => [
             horodatage(j.date),
             <div className="grid">
               <strong>{j.acteur}</strong>
               {j.role && j.acteur !== libelle(j.role) && <small>{libelle(j.role)}</small>}
             </div>,
-            domaines[j.domaine],
+            tr(domaines[j.domaine]),
             <span className={j.action === 'Connexion refusée' ? 'text-red-700 font-medium' : ''}>
-              {j.action}
+              {tr(j.action)}
             </span>,
             j.cible,
             <button className="lien" onClick={() => ouvrir(j)}>
-              Détails
+              {tr("Détails")}
             </button>,
           ])}
         />
-        {data && data.total > 0 && (
-          <Pagination
-            page={page}
-            pages={Math.ceil(data.total / data.taille)}
-            total={data.total}
-            aller={aller}
-          />
-        )}
       </section>
       {ligne && <Details ligne={ligne} fermer={() => ouvrir(undefined)} />}
     </>

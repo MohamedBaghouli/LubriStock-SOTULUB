@@ -1,8 +1,11 @@
+import Archiver, { TableSelection } from '../components/Archiver';
+import { tr } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 import { Truck, Plus } from 'lucide-react';
 import { Modal } from '../components/Modal';
 import { useState } from 'react';
 import { api } from '../api';
-import { Recherche, Bouton, Champ, Erreur, Formulaire, Table } from '../components/ui';
+import { Bouton, Champ, Erreur, Formulaire, cellule } from '../components/ui';
 import Commandes from './Commandes';
 import Devis from './Devis';
 import Achats from './Achats';
@@ -21,18 +24,19 @@ export default function Fournisseurs({
   enCours: boolean;
   section?: string;
 }) {
-  const fournisseurs = useApi<Fournisseur[]>('/fournisseurs');
+  const fournisseurs = useApi<(Fournisseur & { archivable?: boolean })[]>('/fournisseurs?archivage=1');
   const produits = useApi<Produit[]>('/produits');
   const bons = useApi<Commande[]>('/commandes');
-  const [vue, afficher] = useState(section === 'devis' ? 3 : section === 'achats' ? 4 : enCours ? 1 : 0);
+  const peutModifier = user.role === 'GESTIONNAIRE_STOCK';
+  const analyse = peutModifier || user.role === 'ADMIN';
+  const [vue, afficher] = useState(section === 'devis' ? 3 : section === 'achats' ? 4 : enCours || !analyse ? 1 : 0);
   const [ouvertes, limiter] = useState(enCours);
   const [nouveau, ouvrir] = useState(false);
   const [mot, chercher] = useState('');
   const [proposition, setProposition] = useState<{ produit: Produit; quantite: number }>();
   const [edition, setEdition] = useState<Fournisseur>();
-  const peutModifier = user.role === 'ADMIN' || user.role === 'GESTIONNAIRE_STOCK';
 
-  const champ = (name: keyof Fournisseur, label: string, type = 'text', requis = false) => (
+  const champ = (name: Exclude<keyof Fournisseur, 'actif'>, label: string, type = 'text', requis = false) => (
     <Champ label={label}>
       <input
         className="champ"
@@ -49,12 +53,12 @@ export default function Fournisseurs({
     <div className="space-y-4">
       <nav className="onglets no-print">
         {[
-          'Besoins et prévisions',
-          'Commandes',
-          'Fournisseurs',
-          ...(peutModifier ? ['Devis', 'Analyse des achats'] : []),
-        ].map((nom, i) => (
-          <button key={nom} aria-pressed={vue === i} onClick={() => afficher(i)}>
+          analyse && tr('Besoins et prévisions'),
+          tr('Commandes'),
+          tr('Fournisseurs'),
+          ...(analyse ? [tr('Devis'), tr('Analyse des achats')] : []),
+        ].map((nom, i) => nom && (
+          <button key={nom} aria-pressed={vue === i} onClick={() => { if (i === 2) fournisseurs.recharger(); afficher(i); }}>
             {nom}
           </button>
         ))}
@@ -62,39 +66,32 @@ export default function Fournisseurs({
       <Erreur message={bons.erreur || produits.erreur || fournisseurs.erreur} />
       {bons.data && produits.data && fournisseurs.data && (
         <>
-          {vue >= 3 && !peutModifier && <Erreur message="Accès réservé à la gestion des achats." />}
-          {vue === 3 && peutModifier && (
-            <Devis produits={produits.data} fournisseurs={fournisseurs.data} recharger={bons.recharger} />
+          {vue >= 3 && !analyse && <Erreur message={tr("Accès réservé à la gestion des achats.")} />}
+          {vue === 3 && analyse && (
+            <Devis edition={peutModifier} produits={produits.data} fournisseurs={fournisseurs.data} recharger={bons.recharger} />
           )}
-          {vue === 4 && peutModifier && (
+          {vue === 4 && analyse && (
             <Achats produits={produits.data} fournisseurs={fournisseurs.data} commandes={bons.data} />
           )}
-          {vue === 0 && (
+          {vue === 0 && analyse && (
             <Previsions
-              commander={
-                peutModifier
-                  ? (produit, quantite) => {
-                      setProposition({ produit, quantite });
-                      afficher(1);
-                    }
-                  : undefined
-              }
+              commander={peutModifier ? (produit, quantite) => {
+                setProposition({ produit, quantite });
+                afficher(1);
+              } : undefined}
             />
           )}
           {vue === 1 && (
-            <label className="flex gap-2 items-center text-sm">
-              <input type="checkbox" checked={ouvertes} onChange={(e) => limiter(e.target.checked)} />
-              Commandes à réceptionner uniquement
-            </label>
-          )}
-          {vue === 1 && (
             <Commandes
+              uniquementOuvertes={ouvertes}
+              changerOuvertes={limiter}
               key={proposition?.produit.id ?? 0}
               commandes={ouvertes ? bons.data.filter((c) => c.reste > 0) : bons.data}
               fournisseurs={fournisseurs.data}
               produits={produits.data}
               recharger={bons.recharger}
               gestion={peutModifier}
+              role={user.role}
               proposition={proposition}
               fermer={() => setProposition(undefined)}
             />
@@ -103,45 +100,46 @@ export default function Fournisseurs({
       )}
       {vue === 2 && (
         <>
-          <section className="barre">
-            <Recherche nom="Rechercher un fournisseur" valeur={mot} modifier={chercher} />
-            {peutModifier && (
-              <Bouton onClick={() => ouvrir(true)}>
-                <Plus size={18} />
-                Nouveau fournisseur
-              </Bouton>
-            )}
-          </section>
+          <BarreFiltres
+            label={tr("Filtres et actions des fournisseurs")}
+            recherche={{ nom: tr('Rechercher un fournisseur'), valeur: mot, modifier: chercher }}
+            reinitialiser={mot ? () => chercher('') : undefined}
+            actions={[peutModifier && { label: tr('Nouveau fournisseur'), variant: 'primary', icon: <Plus className="size-4" />, onClick: () => ouvrir(true) }]}
+          />
           <section className="carte registre">
-            <Table
+            <TableSelection
+              module="Fournisseur" libelle={f => f.nom} actualiser={fournisseurs.recharger} autorise={peutModifier}
+              admissible={f => !!f.archivable}
               key={mot}
-              colonnes={['Nom', 'Contact', 'Téléphone', 'E-mail', 'Délai', '']}
-              lignes={(fournisseurs.data ?? [])
-                .filter((f) =>
+              colonnes={[tr('Nom'), tr('Contact'), tr('Téléphone'), tr('E-mail'), tr('Délai'), '']}
+              donnees={(fournisseurs.data ?? [])
+                .filter((f) => f.actif &&
                   [f.nom, f.contact, f.telephone, f.email]
                     .join(' ')
                     .toLowerCase()
                     .includes(mot.toLowerCase()),
-                )
-                .map((f) => [
+                )}
+              cellules={(f) => [
                   f.nom,
                   f.contact ?? '—',
                   f.telephone ?? '—',
                   f.email ?? '—',
-                  `${f.delai_livraison_jours} j`,
+                  cellule(f.delai_livraison_jours, `${f.delai_livraison_jours} j`),
                   peutModifier && (
-                    <Bouton secondaire onClick={() => setEdition(f)}>
-                      Modifier
+                    <section className="flex items-center gap-2"><Bouton secondaire onClick={() => setEdition(f)}>
+                      {tr("Modifier")}
                     </Bouton>
+                  <Archiver module="Fournisseur" indisponible={!f.archivable} id={f.id} libelle={f.nom} actualiser={fournisseurs.recharger} />
+                </section>
                   ),
-                ])}
+                ]}
             />
           </section>
         </>
       )}
       {peutModifier && (nouveau || edition) && (
         <Modal
-          titre={edition ? `Modifier ${edition.nom}` : 'Nouveau fournisseur'}
+          titre={edition ? `Modifier ${edition.nom}` : tr('Nouveau fournisseur')}
           icone={Truck}
           fermer={() => {
             ouvrir(false);
@@ -150,7 +148,7 @@ export default function Fournisseurs({
         >
           <Formulaire
             key={edition?.id ?? 0}
-            bouton="Enregistrer"
+            bouton={tr("Enregistrer")}
             apres={() => {
               ouvrir(false);
               setEdition(undefined);
@@ -165,12 +163,12 @@ export default function Fournisseurs({
               );
             }}
           >
-            {champ('nom', 'Nom', 'text', true)}
-            {champ('contact', 'Contact')}
-            {champ('telephone', 'Téléphone', 'tel')}
-            {champ('email', 'E-mail', 'email')}
-            {champ('adresse', 'Adresse')}
-            {champ('delai_livraison_jours', 'Délai de livraison (jours)', 'number', true)}
+            {champ('nom', tr('Nom'), 'text', true)}
+            {champ('contact', tr('Contact'))}
+            {champ('telephone', tr('Téléphone'), 'tel')}
+            {champ('email', tr('E-mail'), 'email')}
+            {champ('adresse', tr('Adresse'))}
+            {champ('delai_livraison_jours', tr('Délai de livraison (jours)'), 'number', true)}
           </Formulaire>
         </Modal>
       )}

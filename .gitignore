@@ -3,3 +3,4 @@ node_modules
 dist
 ml/.local/
 ml/__pycache__/
+.taste-skill/

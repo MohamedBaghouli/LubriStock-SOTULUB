@@ -1,3 +1,4 @@
+import { tr } from '../i18';
 // Small shared UI building blocks.
 import {
   Children,
@@ -11,8 +12,8 @@ import {
   useRef,
 } from 'react';
 
-import { Check, ChevronLeft, ChevronRight, Search, Inbox } from 'lucide-react';
-import { ContexteModal, notifier } from './Modal';
+import { Check, ChevronRight, Search } from 'lucide-react';
+import { Confirmer, ContexteModal, notifier } from './Modal';
 import { flushSync } from 'react-dom';
 
 export function Recherche({
@@ -75,112 +76,11 @@ const textes = {
 };
 export const Badge = ({ statut }: { statut: keyof typeof tons }) => (
   <span className={`statut whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ${tons[statut]}`}>
-    {textes[statut]}
+    {tr(textes[statut])}
   </span>
 );
 
-export function Table({
-  colonnes,
-  lignes,
-  taille = 10,
-  nom,
-  attente = false,
-  vide = 'Aucun résultat',
-}: {
-  colonnes: string[];
-  lignes: ReactNode[][];
-  taille?: number;
-  nom?: string;
-  attente?: boolean;
-  vide?: string;
-}) {
-  const [page, choisir] = useState(1);
-  const pages = Math.ceil(lignes.length / taille);
-  const actuelle = Math.max(1, Math.min(pages, page));
-  const debut = (actuelle - 1) * taille;
-  // Monter uniquement les lignes visibles, sauf pendant l'impression du rapport.
-  const [impression, imprimer] = useState(false);
-  useEffect(() => {
-    if (pages < 2) return;
-    const avant = () => flushSync(() => imprimer(true));
-    const apres = () => imprimer(false);
-    window.addEventListener('beforeprint', avant);
-    window.addEventListener('afterprint', apres);
-    return () => {
-      window.removeEventListener('beforeprint', avant);
-      window.removeEventListener('afterprint', apres);
-    };
-  }, [pages]);
-  const visibles = impression ? lignes : lignes.slice(debut, debut + taille);
-  const boutons = Array.from(
-    { length: Math.min(3, pages) },
-    (_, i) => Math.max(1, Math.min(actuelle - 1, pages - 2)) + i,
-  );
-  const masqueActions = colonnes.at(-1) === '' && !lignes.some((l) => l.at(-1));
-  const titres = masqueActions ? colonnes.slice(0, -1) : colonnes;
-  return (
-    <>
-      <div className="table-wrap overflow-x-auto">
-        <table className="w-full text-left text-sm" aria-busy={attente}>
-          <thead>
-            <tr>
-              {titres.map((c, i) => (
-                <th key={i} scope="col">
-                  {c || 'Actions'}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {visibles.map((l, i) => (
-              <tr key={impression ? i : debut + i}>
-                {titres.map((c, j) => (
-                  <td key={j} data-titre={c || 'Actions'}>
-                    {l[j]}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!lignes.length && (
-          <p className="vide" role="status">
-            <Inbox size={20} />
-            {attente ? 'Chargement…' : vide}
-          </p>
-        )}
-      </div>
-      {(pages > 1 || (nom && pages === 1)) && (
-        <footer className="pagination no-print">
-          <small>
-            {pages === 1
-              ? lignes.length + ' ' + nom + (lignes.length > 1 ? 's' : '')
-              : debut + 1 + ' – ' + Math.min(debut + taille, lignes.length) + ' sur ' + lignes.length}
-          </small>
-          <button
-            aria-label="Page précédente"
-            disabled={actuelle === 1}
-            onClick={() => choisir(actuelle - 1)}
-          >
-            <ChevronLeft size={18} />
-          </button>
-          {boutons.map((n) => (
-            <button key={n} aria-current={n === actuelle ? 'page' : undefined} onClick={() => choisir(n)}>
-              {n}
-            </button>
-          ))}
-          <button
-            aria-label="Page suivante"
-            disabled={actuelle === pages}
-            onClick={() => choisir(actuelle + 1)}
-          >
-            <ChevronRight size={18} />
-          </button>
-        </footer>
-      )}
-    </>
-  );
-}
+export { Tableau as Table, cellule } from './ui/data-table';
 
 export const Champ = ({ label, children }: { label: string; children: ReactNode }) => (
   <label className="libelle block min-w-0 text-sm">
@@ -200,7 +100,7 @@ export const Bouton = ({
 export const Erreur = ({ message }: { message: string }) =>
   message ? (
     <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-      {message}
+      {tr(message)}
     </p>
   ) : null;
 
@@ -215,7 +115,9 @@ export function Formulaire({
   bloque,
   danger,
   notifierSucces = true,
+  confirmation = true,
 }: {
+  confirmation?: boolean | { titre: string; texte: string };
   notifierSucces?: boolean;
   danger?: boolean;
   bloque?: boolean;
@@ -225,7 +127,12 @@ export function Formulaire({
   apres?: () => void;
 }) {
   const modal = useContext(ContexteModal);
-  const [etat, setEtat] = useState({ erreur: '', succes: '', envoi: false });
+  const [etat, setEtat] = useState({ erreur: '', envoi: false });
+  const [aConfirmer, demanderConfirmation] = useState<{
+    form: HTMLFormElement;
+    valeurs: Record<string, string>;
+  } | null>(null);
+  const verrou = useRef(false);
   const zoneErreur = useRef<HTMLDivElement>(null);
   // Toutes les étapes restent montées pour conserver les saisies et les inclure dans FormData.
   const [index, aller] = useState(0);
@@ -253,7 +160,7 @@ export function Formulaire({
   }, [etat.erreur]);
   async function envoyer(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (etat.envoi || (bloque && !suivant)) return;
+    if (verrou.current || aConfirmer || (bloque && !suivant)) return;
     const form = e.currentTarget;
     if (guide) {
       const zone = suivant ? form.querySelector('[data-etape]:not([hidden])') : form;
@@ -268,23 +175,36 @@ export function Formulaire({
       }
       if (suivant) return changerEtape(index + 1);
     }
-    modal?.bloquer(true);
     const valeurs = Object.fromEntries([...new FormData(form)].filter(([, v]) => v !== '')) as Record<
       string,
       string
     >;
-    setEtat({ erreur: '', succes: '', envoi: true });
+    if (confirmation) {
+      modal?.bloquer(true);
+      demanderConfirmation({ form, valeurs });
+      return;
+    }
+    await enregistrer(form, valeurs);
+  }
+  async function enregistrer(form: HTMLFormElement, valeurs: Record<string, string>) {
+    if (verrou.current) return;
+    verrou.current = true;
+    modal?.bloquer(true);
+    setEtat({ erreur: '', envoi: true });
     try {
       const succes = await action(valeurs);
-      setEtat({ erreur: '', succes: succes ?? 'Enregistré.', envoi: false });
+      setEtat({ erreur: '', envoi: false });
       form.reset();
       if (modal && !notifierSucces) window.dispatchEvent(new Event('stock-modifie'));
-      if (modal && notifierSucces) notifier(succes || 'Enregistrement effectué.');
+      if (notifierSucces) notifier(succes || (bouton.startsWith(tr('Créer')) ? tr('Création effectuée.') : tr('Enregistrement effectué.')));
       apres?.();
     } catch (x) {
-      setEtat({ erreur: (x as Error).message, succes: '', envoi: false });
+      setEtat({ erreur: (x as Error).message, envoi: false });
+      if (confirmation) throw x;
     } finally {
-      modal?.bloquer(false);
+      verrou.current = false;
+      // La fenêtre parente reste verrouillée tant que la confirmation est ouverte, même après une erreur.
+      modal?.bloquer(Boolean(confirmation));
     }
   }
   return (
@@ -294,6 +214,21 @@ export function Formulaire({
       onSubmit={envoyer}
       className={modal ? 'formulaire-modal' : 'space-y-3'}
     >
+      {aConfirmer && (
+        <Confirmer
+          titre={typeof confirmation === 'object' ? confirmation.titre : bouton === tr('Enregistrer') ? tr('Confirmer l’enregistrement') : bouton + ' ?'}
+          texte={typeof confirmation === 'object' ? confirmation.texte : danger
+            ? tr('Vérifiez les informations saisies avant de confirmer cette opération.')
+            : tr('Les informations saisies seront enregistrées. Voulez-vous continuer ?')}
+          bouton={bouton}
+          danger={danger}
+          fermer={() => {
+            demanderConfirmation(null);
+            modal?.bloquer(false);
+          }}
+          action={() => enregistrer(aConfirmer.form, aConfirmer.valeurs)}
+        />
+      )}
       <div className={modal ? 'corps-formulaire space-y-3' : 'space-y-3'}>
         {guide && (
           <h3 className="progression" tabIndex={-1} ref={titre}>
@@ -317,27 +252,22 @@ export function Formulaire({
             <Erreur message={etat.erreur} />
           </div>
         )}
-        {etat.succes && (
-          <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
-            {etat.succes}
-          </p>
-        )}
       </div>
       <footer className={modal ? 'pied-modal' : ''}>
         {guide && index > 0 ? (
           <Bouton secondaire disabled={etat.envoi} onClick={() => changerEtape(index - 1)}>
-            Retour
+            {tr("Retour")}
           </Bouton>
         ) : (
           modal && (
             <Bouton secondaire disabled={etat.envoi} onClick={modal.fermer}>
-              Annuler
+              {tr("Annuler")}
             </Bouton>
           )
         )}
         <button className={danger ? 'btn suppression' : 'btn'} disabled={etat.envoi || (bloque && !suivant)}>
           {modal && !danger && !etat.envoi && !suivant && <Check size={17} />}
-          {etat.envoi ? 'Envoi…' : suivant ? 'Suivant' : bouton}
+          {etat.envoi ? tr('Envoi…') : suivant ? tr('Suivant') : bouton}
           {suivant && <ChevronRight size={17} />}
         </button>
       </footer>
@@ -353,7 +283,7 @@ export function Barres({
   donnees: { nom: string; valeur: number; unite: string }[];
   format: (v: number, u: string) => string;
 }) {
-  if (!donnees.length) return <p className="text-sm text-slate-400">Aucune donnée</p>;
+  if (!donnees.length) return <p className="text-sm text-slate-400">{tr("Aucune donnée")}</p>;
   return (
     <ul className="space-y-2">
       {donnees.map((d) => {

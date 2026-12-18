@@ -46,7 +46,12 @@
 .lignes-bon > div + div {
   border-top: 1px solid var(--line);
 }
-.lignes-bon > div > span:nth-last-child(-n + 2) {
+@media print, (width > 640px) {
+  .lignes-bon > div:has(> :nth-child(3):last-child) {
+    grid-template-columns: 1.3fr 1.1fr 1fr;
+  }
+}
+.lignes-bon > div > span:nth-child(n + 3) {
   text-align: right;
 }
 .bon-stock .pagination {
@@ -71,11 +76,11 @@
   .lignes-bon > .entete-bon {
     display: none;
   }
-  .lignes-bon > div > span:nth-last-child(-n + 2) {
+  .lignes-bon > div > span:nth-child(n + 3) {
     text-align: left;
   }
-  .lignes-bon > div > span:last-child:before {
-    content: 'Prix unitaire · ';
+  .lignes-bon > div > span[data-label]:before {
+    content: attr(data-label) ' · ';
     color: var(--muted);
   }
   .donnees-bon {

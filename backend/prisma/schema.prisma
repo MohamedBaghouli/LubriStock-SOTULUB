@@ -63,7 +63,9 @@ model Utilisateur {
   id                Int      @id @default(autoincrement())
   email             String   @unique
   nom               String
+  photo             String?
   mot_de_passe_hash String
+  changement_mdp_requis Boolean @default(true)
   session_version   Int      @default(0)
   role              Role
   actif             Boolean  @default(true)
@@ -77,6 +79,9 @@ model Utilisateur {
   devis_traites     Devis[] @relation("decision_devis")
   demandes          Demande[]
   actions_demandes  ActionDemande[]
+  signaux NotificationSignal[]
+  notifications Notification[]
+  archives NotificationArchive[]
   planifications Intervention[] @relation("planifie")
   clotures Intervention[] @relation("cloture")
 }
@@ -100,6 +105,7 @@ model Journal {
 }
 
 model Fournisseur {
+  actif Boolean @default(true)
   id                   Int     @id @default(autoincrement())
   nom                  String  @unique
   contact              String?
@@ -166,6 +172,7 @@ model Emplacement {
 }
 
 model Equipement {
+  actif Boolean @default(true)
   id      Int    @id @default(autoincrement())
   code    String @unique
   nom     String
@@ -415,4 +422,90 @@ model Intervention {
   demandes Demande[]
   @@index([statut, echeance])
   @@index([equipement_id, echeance])
+}
+
+// Une occurrence reste identifiée tant que la condition existe, même après purge.
+model NotificationSignal {
+  id Int @id @default(autoincrement())
+  destinataire_id Int
+  destinataire Utilisateur @relation(fields: [destinataire_id], references: [id], onDelete: Cascade)
+  cle String
+  @@unique([destinataire_id, cle])
+}
+
+enum CategorieNotification {
+  STOCK
+  LOT
+  DEMANDE
+  MAINTENANCE
+}
+
+enum PrioriteNotification {
+  INFO
+  IMPORTANTE
+  CRITIQUE
+}
+
+enum MotifArchive {
+  MASQUEE
+  RESOLUE
+}
+
+model Notification {
+  id Int @id
+  destinataire_id Int
+  destinataire Utilisateur @relation(fields: [destinataire_id], references: [id], onDelete: Cascade)
+  role Role
+  categorie CategorieNotification
+  priorite PrioriteNotification
+  titre String
+  message String
+  lien String
+  source_id Int
+  version Int?
+  created_at DateTime @default(now())
+  vue_le DateTime?
+  @@index([destinataire_id, created_at, id])
+  @@index([destinataire_id, vue_le])
+}
+
+model NotificationArchive {
+  id Int @id
+  destinataire_id Int
+  destinataire Utilisateur @relation(fields: [destinataire_id], references: [id], onDelete: Cascade)
+  role Role
+  categorie CategorieNotification
+  priorite PrioriteNotification
+  titre String
+  message String
+  lien String
+  source_id Int
+  version Int?
+  created_at DateTime @default(now())
+  vue_le DateTime?
+  motif MotifArchive
+  archivee_le DateTime @default(now())
+  @@index([motif, archivee_le])
+  @@index([destinataire_id, created_at, id])
+  @@index([destinataire_id, vue_le])
+}
+
+model Archive {
+  id            Int @id @default(autoincrement())
+  module        String
+  source_id     Int
+  reference     String
+  libelle       String
+  statut        String
+  motif         String
+  commentaire   String?
+  personne_id   Int?
+  acteur_id     Int?
+  acteur        String?
+  role          Role?
+  archivee_le   DateTime?
+  restauree_le  DateTime?
+  supprimee_le  DateTime?
+  @@index([module, source_id])
+  @@index([archivee_le, id])
 }

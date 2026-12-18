@@ -33,11 +33,11 @@
 }
 @media screen {
   .comparatif-achats > div:first-child {
-    background: #007566;
-    border-color: #007566;
+    background: var(--action);
+    border-color: var(--action);
   }
   .comparatif-achats > div:first-child :is(small, strong) {
-    color: white;
+    color: var(--sur-action);
   }
 }
 @media (max-width: 700px) {

@@ -1,9 +1,11 @@
+import { tr, locale } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 import BonStock from '../components/BonStock';
 import { Modal } from '../components/Modal';
 import { FileText } from 'lucide-react';
 import { useState } from 'react';
 import { Download, Printer } from 'lucide-react';
-import { Bouton, Table, Erreur } from '../components/ui';
+import { Table, Erreur, cellule } from '../components/ui';
 import { dinars, exporterCsv, qte, useApi } from '../lib';
 import type { Commande, Fournisseur, Produit } from '../types';
 
@@ -19,7 +21,7 @@ type Reception = {
 };
 type Props = { produits: Produit[]; fournisseurs: Fournisseur[]; commandes: Commande[] };
 const arrondir = (n: number) => Number(n.toFixed(3));
-const date = (d: string) => new Date(d).toLocaleDateString('fr-FR', { timeZone: 'Africa/Tunis' });
+const date = (d: string) => new Date(d).toLocaleDateString(locale(), { timeZone: 'Africa/Tunis' });
 const somme = (l: Reception[]) => l.reduce((t, r) => t + r.montant, 0);
 
 export default function Achats({ produits, fournisseurs, commandes }: Props) {
@@ -31,7 +33,7 @@ export default function Achats({ produits, fournisseurs, commandes }: Props) {
   const { data, erreur } = useApi<Reception[]>('/achats?jours=' + jours);
   const articles = new Map(produits.map((p) => [p.id, p]));
   const vendeurs = new Map(fournisseurs.map((f) => [f.id, f.nom]));
-  const nom = (id: number | null) => vendeurs.get(id ?? 0) ?? 'Non renseigné';
+  const nom = (id: number | null) => vendeurs.get(id ?? 0) ?? tr('Non renseigné');
   const lignes = (data ?? []).filter(
     (l) => (!pid || +pid === l.produit_id) && (!fid || +fid === l.fournisseur_id),
   );
@@ -97,147 +99,112 @@ export default function Achats({ produits, fournisseurs, commandes }: Props) {
   return (
     <section className="space-y-3">
       {bon && (
-        <Modal lecture icone={FileText} titre="Réception" fermer={() => ouvrir('')}>
+        <Modal lecture icone={FileText} titre={tr("Réception")} fermer={() => ouvrir('')}>
           <BonStock reference={bon} />
         </Modal>
       )}
-      <section className="barre no-print filtres-achats">
-        <select
-          className="champ"
-          aria-label="Période des achats"
-          value={jours}
-          onChange={(e) => periode(+e.target.value)}
-        >
-          {[30, 90, 365].map((n) => (
-            <option key={n} value={n}>
-              {n} derniers jours
-            </option>
-          ))}
-        </select>
-        <select
-          className="champ"
-          aria-label="Produit acheté"
-          value={pid}
-          onChange={(e) => filtrer(e.target.value)}
-        >
-          <option value="">Tous les produits</option>
-          {produits.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.code} · {p.designation}
-            </option>
-          ))}
-        </select>
-        <select
-          className="champ"
-          aria-label="Fournisseur des achats"
-          value={fid}
-          onChange={(e) => selectionner(e.target.value)}
-        >
-          <option value="">Tous les fournisseurs</option>
-          {fournisseurs.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.nom}
-            </option>
-          ))}
-        </select>
-        <Bouton secondaire disabled={historique ? !lignes.length : !synthese.length} onClick={exporter}>
-          <Download size={16} />
-          Exporter
-        </Bouton>
-        <button
-          className="outil"
-          aria-label="Imprimer les achats"
-          disabled={!data}
-          onClick={() => window.print()}
-        >
-          <Printer size={18} />
-        </button>
-      </section>
+      <BarreFiltres
+        label={tr("Filtres et actions des achats")}
+        filtres={[
+          { label: tr('Période des achats'), value: jours, onChange: v => periode(+v), options: [30, 90, 365].map(n => ({ value: String(n), label: tr('{n} derniers jours', { n }) })) },
+          { label: tr('Produit acheté'), value: pid, onChange: filtrer, hasSearch: true, options: [
+            { value: '', label: tr('Tous les produits') }, ...produits.map(p => ({ value: String(p.id), label: `${p.code} · ${p.designation}` })),
+          ] },
+          { label: tr('Fournisseur des achats'), value: fid, onChange: selectionner, hasSearch: true, options: [
+            { value: '', label: tr('Tous les fournisseurs') }, ...fournisseurs.map(f => ({ value: String(f.id), label: f.nom })),
+          ] },
+        ]}
+        reinitialiser={pid || fid ? () => { filtrer(''); selectionner(''); } : undefined}
+        actions={[
+          { label: tr('Exporter'), icon: <Download className="size-4" />, isDisabled: historique ? !lignes.length : !synthese.length, onClick: exporter },
+          { label: tr('Imprimer les achats'), icon: <Printer className="size-4" />, isDisabled: !data, onClick: () => window.print() },
+        ]}
+      />
       <Erreur message={erreur} />
       {data && (
         <>
           <h2 className="font-semibold">
-            Achats sur {jours} jours · {pid ? articles.get(+pid)?.code : 'Tous les produits'}
+            {tr("Achats sur")} {jours} {tr("jours ·")} {pid ? articles.get(+pid)?.code : tr('Tous les produits')}
             {fid ? ' · ' + nom(+fid) : ''}
           </h2>
           <div className="comparatif-achats">
             <div>
-              <small>Valeur réceptionnée</small>
+              <small>{tr("Valeur réceptionnée")}</small>
               <strong>{dinars(somme(lignes))}</strong>
               <small>
-                {lignes.length} réception{lignes.length > 1 ? 's' : ''}
+                {lignes.length} {tr(lignes.length > 1 ? 'réceptions' : 'réception')}
               </small>
             </div>
             <div>
-              <small>Livraisons à temps</small>
+              <small>{tr("Livraisons à temps")}</small>
               <strong>{taux(mesures)}</strong>
               <small>
-                {mesures.length} {mesures.length > 1 ? 'bons évalués' : 'bon évalué'}
+                {mesures.length} {mesures.length > 1 ? tr('bons évalués') : tr('bon évalué')}
               </small>
             </div>
             <div>
-              <small>Montant restant à recevoir</small>
-              <strong>{dinars(bons.reduce((t, b) => t + b.reste * b.prix_unitaire, 0))}</strong>
+              <small>{tr("Montant restant à recevoir")}</small>
+              <strong>{dinars(bons.reduce((t, b) => t + b.reste * (b.prix_unitaire ?? 0), 0))}</strong>
               <small>
-                {retards.length} commande{retards.length > 1 ? 's' : ''} en retard
+                {retards.length} {tr(retards.length > 1 ? 'commandes' : 'commande')} {tr("en retard")}
               </small>
             </div>
           </div>
           <section className="carte registre">
             <header className="barre">
               <h2 className="font-semibold">
-                {historique ? 'Historique des prix' : 'Évaluation des fournisseurs'}
+                {historique ? tr('Historique des prix') : tr('Évaluation des fournisseurs')}
               </h2>
               <button className="lien" onClick={() => detail(!historique)}>
-                {historique ? 'Évaluer les fournisseurs' : 'Historique des prix'}
+                {historique ? tr('Évaluer les fournisseurs') : tr('Historique des prix')}
               </button>
             </header>
             {historique ? (
               <Table
                 key={'h' + pid + fid + jours}
                 colonnes={[
-                  'Date',
-                  'Réception',
-                  'Fournisseur',
-                  'Produit',
-                  'Quantité',
-                  'Prix unitaire',
-                  'Montant',
+                  tr('Date'),
+                  tr('Réception'),
+                  tr('Fournisseur'),
+                  tr('Produit'),
+                  tr('Quantité'),
+                  tr('Prix unitaire'),
+                  tr('Montant'),
                 ]}
                 lignes={lignes.map((l) => [
-                  date(l.date),
-                  <button className="lien" onClick={() => ouvrir(l.reference)}>
+                  cellule(l.date, date(l.date)),
+                  cellule(l.reference, <button className="lien" onClick={() => ouvrir(l.reference)}>
                     {l.reference}
-                  </button>,
+                  </button>),
                   nom(l.fournisseur_id),
                   articles.get(l.produit_id)?.code,
-                  qte(l.quantite, articles.get(l.produit_id)?.unite_base ?? 'L'),
-                  dinars(l.prix),
-                  dinars(l.montant),
+                  cellule(l.quantite, qte(l.quantite, articles.get(l.produit_id)?.unite_base ?? 'L')),
+                  cellule(l.prix, dinars(l.prix)),
+                  cellule(l.montant, dinars(l.montant)),
                 ])}
               />
             ) : (
               <Table
                 key={'s' + pid + fid + jours}
                 colonnes={[
-                  'Fournisseur',
-                  'Réceptions',
-                  ...(pid ? ['Prix moyen', 'Dernier prix'] : []),
-                  'Montant reçu',
-                  'Bons évalués',
-                  'À temps',
-                  'Retards en cours',
+                  tr('Fournisseur'),
+                  tr('Réceptions'),
+                  ...(pid ? [tr('Prix moyen'), tr('Dernier prix')] : []),
+                  tr('Montant reçu'),
+                  tr('Bons évalués'),
+                  tr('À temps'),
+                  tr('Retards en cours'),
                 ]}
                 lignes={synthese.map((s) => [
                   s.nom,
                   s.n,
                   ...(pid
-                    ? [s.prix === null ? '—' : dinars(s.prix), s.derniere ? dinars(s.derniere.prix) : '—']
+                    ? [cellule(s.prix, s.prix === null ? '—' : dinars(s.prix)), cellule(s.derniere?.prix, s.derniere ? dinars(s.derniere.prix) : '—')]
                     : []),
-                  <div className="montant-achat">
+                  cellule(s.valeur, <div className="montant-achat">
                     {dinars(s.valeur)}
                     <span style={{ width: (100 * s.valeur) / max + '%' }} />
-                  </div>,
+                  </div>),
                   s.livrees,
                   s.taux,
                   s.retards,
@@ -247,10 +214,9 @@ export default function Achats({ produits, fournisseurs, commandes }: Props) {
           </section>
           <p className="text-sm text-slate-500">
             {pid
-              ? 'Prix moyen pondéré par les quantités reçues.'
-              : 'Sélectionnez un produit pour comparer les prix unitaires.'}{' '}
-            La ponctualité compare la dernière réception à la date prévue des bons soldés sur la période. Les
-            retards en cours couvrent toutes les commandes ouvertes.
+              ? tr('Prix moyen pondéré par les quantités reçues.')
+              : tr('Sélectionnez un produit pour comparer les prix unitaires.')}{' '}
+            {tr("La ponctualité compare la dernière réception à la date prévue des bons soldés sur la période. Les retards en cours couvrent toutes les commandes ouvertes.")}
           </p>
         </>
       )}

@@ -1,3 +1,4 @@
+import { exigerActif } from './archives';
 import { Prisma, type EtatDemande, type Role } from '@prisma/client';
 import { prisma, operation } from '../db';
 import { allouerFefo, statutDluo } from '../domain/fefo';
@@ -91,6 +92,7 @@ export function creerDemande(user: Acteur, besoin: Besoin & { intervention_id?: 
         throw new ErreurMetier('Une demande existe déjà pour cette intervention.', 409);
     }
     await verifierProduit(tx, besoin.produit_id);
+    await exigerActif(tx, 'Equipement', besoin.equipement_id);
     const d = await tx.demande.create({
       data: {
         ...besoin,
@@ -127,6 +129,8 @@ export function traiterDemande(user: Acteur, id: number, version: number, op: Op
     });
     if ((op.action === 'modifier' || op.action === 'annuler') && d.demandeur_id !== user.id)
       throw new ErreurMetier('Seul le demandeur peut effectuer cette action.', 403);
+    if (op.action === 'approuver' && d.demandeur_id === user.id)
+      throw new ErreurMetier('Un autre gestionnaire doit approuver votre demande.', 403);
     const { depuis, vers } = transitions[op.action];
     if (d.version !== version || !depuis.includes(d.statut))
       throw new ErreurMetier('La demande a changé. Actualisez la liste avant de continuer.', 409);
@@ -138,10 +142,13 @@ export function traiterDemande(user: Acteur, id: number, version: number, op: Op
       )
         throw new ErreurMetier('La machine et le produit sont liés à une intervention.', 409);
       await verifierProduit(tx, op.besoin.produit_id);
+      await exigerActif(tx, 'Equipement', op.besoin.equipement_id);
     }
     if (op.action === 'liberer') await verrouiller(tx, d.produit_id);
-    if (op.action === 'approuver' || op.action === 'preparer' || op.action === 'remettre')
+    if (op.action === 'approuver' || op.action === 'preparer' || op.action === 'remettre') {
       await verifierProduit(tx, d.produit_id);
+      await exigerActif(tx, 'Equipement', d.equipement_id);
+    }
 
     // Le passage à LIVREE libère cette réservation uniquement dans la transaction courante.
     // Toute erreur annule aussi le changement de statut et la ligne d’historique.

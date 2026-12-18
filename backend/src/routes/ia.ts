@@ -10,7 +10,7 @@ import { listerProduits } from '../services/catalogue';
 import { historiqueIA } from '../services/historiqueIA';
 
 export const iaRoutes = Router();
-const gestion = autoriser('GESTIONNAIRE_STOCK');
+const lecture = autoriser('ADMIN', 'GESTIONNAIRE_STOCK');
 const quantite = z.number().min(0).max(10_000_000).multipleOf(0.001);
 const simulation = z
   .object({
@@ -164,22 +164,29 @@ async function analyser(responsable: boolean, scenario?: z.infer<typeof simulati
   };
 }
 
+iaRoutes.get('/dashboard/ruptures', lecture, h(async (_req, res) => {
+  const { lignes } = await analyser(false);
+  res.json(lignes.filter(l => l.risque >= 2).map(({ id, code, designation, libre, unite }) =>
+    ({ id, code, designation, libre, unite })));
+}));
+
 iaRoutes.get(
   '/ia/risques',
-  h(async (req, res) => {
-    res.json(await analyser(['ADMIN', 'GESTIONNAIRE_STOCK'].includes(req.user.role)));
+  lecture,
+  h(async (_req, res) => {
+    res.json(await analyser(true));
   }),
 );
 iaRoutes.post(
   '/ia/simuler',
-  gestion,
+  autoriser('GESTIONNAIRE_STOCK'),
   h(async (req, res) => {
     res.json(await analyser(true, simulation.parse(req.body)));
   }),
 );
 iaRoutes.get(
   '/ia/performance',
-  gestion,
+  lecture,
   h(async (_req, res) => {
     res.json(await ml('/performance'));
   }),
@@ -187,7 +194,7 @@ iaRoutes.get(
 let enCours = false;
 iaRoutes.post(
   '/ia/entrainer',
-  autoriser(),
+  autoriser('ADMIN'),
   h(async (_req, res) => {
     if (enCours) throw new ErreurMetier('Entraînement déjà en cours.', 409);
     enCours = true;

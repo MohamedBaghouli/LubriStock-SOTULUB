@@ -4,7 +4,7 @@
 
 Ce projet de fin d’études en informatique appliquée à la gestion porte sur le suivi des huiles et des graisses, de la réception au réapprovisionnement. LubriStock est une application de démonstration réalisée dans le cadre du PFE.
 
-Le [logo du portail de collecte](https://collecte.sotulub.com.tn/favicon.png) et la [photographie industrielle publiée par SOTULUB](http://www.sotulub.com.tn/sites/default/files/styles/banner/public/2022-05/1234567.jpg?itok=dwr25FlL) sont conservés dans `frontend/public/sotulub`. Leur affichage ne nécessite pas d’accès à Internet.
+Le [logo du portail de collecte](https://collecte.sotulub.com.tn/favicon.png) et les animations SOTULUB fournies sont conservés dans `frontend/public/sotulub`. Le fond de connexion et son image de remplacement sont locaux ; leur affichage ne nécessite pas d’accès à Internet.
 
 > Données de démonstration **fictives** (marques, fournisseurs, prix, machines).
 
@@ -64,23 +64,47 @@ Remarque : la DLUO est conservée comme demandé ; pour les lubrifiants, bloquer
 de gestion à confirmer avec l'entreprise (une analyse peut parfois autoriser leur utilisation).
 
 ## 3. Rôles
+
+[Guide complet des actions et des droits du magasinier](docs/MAGASINIER.md)
+
 | Action | ADMIN | GESTIONNAIRE | MAGASINIER | MAINTENANCE |
 |---|---|---|---|---|
-| Consulter catalogue, lots, rapports | ✔ | ✔ | ✔ | ✔ |
-| Réception, sortie, transfert, retour, comptage | ✔ | ✔ | ✔ | |
-| Catalogue, fournisseurs, rebut, dérogation FEFO, validation inventaire | ✔ | ✔ | | |
-| Créer une commande ou annuler le solde | ✔ | ✔ | | |
-| Consulter et réceptionner une commande | ✔ | ✔ | ✔ | |
-| Créer une demande et modifier ou annuler ses propres demandes en attente | ✔ | | | ✔ |
-| Approuver, refuser ou libérer une réservation | ✔ | ✔ | | |
-| Préparer et remettre les lots réservés | ✔ | | ✔ | |
+| Consulter le catalogue, les lots et les quantités consommées par catégorie | ✔ | ✔ | ✔ | ✔ |
+| Rapports de fiche de stock et de consommation par équipement | ✔ | ✔ | | ✔ |
+| Rapports de stocks par lot et écarts d’inventaire | ✔ | ✔ | | |
+| Prix, valorisation et coûts de consommation | ✔ | ✔ | | |
+| Bilan financier mensuel | ✔ | ✔ | | |
+| Module IA et prédictions détaillées | ✔ | ✔ | | |
+| Consulter le répertoire des fournisseurs | ✔ | ✔ | ✔ | |
+| Réception, sortie, transfert, retour et comptage | | Sur motif | ✔ | |
+| Créer une feuille d’inventaire | | ✔ | ✔ | |
+| Valider un inventaire sans avoir participé au comptage | Sur motif | ✔ | | |
+| Renvoyer ou annuler une feuille | | ✔ | | |
+| Modifier le catalogue et les fournisseurs, gérer le rebut et les dérogations FEFO | | ✔ | | |
+| Créer une commande, enregistrer ou décider un devis, annuler le solde | | ✔ | | |
+| Consulter les commandes | ✔ | ✔ | ✔ | |
+| Simuler un scénario IA | | ✔ | | |
+| Réentraîner le modèle IA | ✔ | | | |
+| Créer une demande et modifier ou annuler ses propres demandes en attente | | | | ✔ |
+| Approuver, refuser ou libérer une réservation | | ✔ | | |
+| Préparer et remettre les lots réservés | | | ✔ | |
 | Consulter le planning préventif et les comptes rendus | ✔ | ✔ | | ✔ |
-| Gérer les équipements, planifier et clôturer les interventions | ✔ | | | ✔ |
-| Utilisateurs | ✔ | | | |
+| Gérer les équipements, planifier et clôturer les interventions | | | | ✔ |
+| Utilisateurs et journal d’activité | ✔ | | | |
+
+### Séparation des responsabilités
+
+L’administrateur consulte les opérations et les rapports, gère les comptes, supervise les archives et réentraîne le modèle. Il peut exceptionnellement valider une feuille soumise en indiquant son motif. Le journal conserve cette justification.
+
+Le magasinier enregistre les mouvements et les comptages. Une réception sans commande et une sortie directe exigent un motif. Le bon et le journal des mouvements le conservent. La remise d’une demande approuvée suit son propre circuit. En remplacement du magasinier, le gestionnaire doit justifier chaque réception, sortie directe, transfert, retour et saisie de comptage.
+
+Toute personne qui a saisi des quantités ou soumis la feuille ne peut pas valider cet inventaire, même après réouverture. Le contrôle s’appuie sur l’historique du journal. La création d’une feuille vide ne constitue pas un comptage.
+
+Le paramètre facultatif `SEUIL_DOUBLE_VALIDATION_TND` définit le montant à partir duquel un autre gestionnaire doit valider le devis. Il s’applique au total quantité × prix unitaire. À partir de ce montant, la commande directe est refusée. Une valeur vide laisse la règle désactivée. La valeur zéro l’applique à chaque devis. Prévoir deux comptes gestionnaires distincts avant activation.
 
 ### Devis, achats et délais de livraison
 
-Dans **Approvisionnement → Devis**, l’administrateur et le gestionnaire enregistrent les offres en TND et les comparent pour un même produit et une même quantité. Chaque ligne de devis est identifiée par le fournisseur, la référence et le produit. La comparaison exclut les offres expirées, refusées ou déjà validées.
+Dans **Approvisionnement → Devis**, le gestionnaire enregistre les offres en TND. Le gestionnaire et l’administrateur les comparent pour un même produit et une même quantité. Chaque ligne de devis est identifiée par le fournisseur, la référence et le produit. La comparaison exclut les offres expirées, refusées ou déjà validées.
 
 - **Examiner** permet de refuser une offre avec un motif ou de valider la commande au prix et à la quantité du devis. Une validation crée un seul bon interne, même en cas de clics simultanés. Les autres offres restent ouvertes. Annuler le solde du bon ne réactive pas le devis.
 - La validité inclut la date indiquée, selon le calendrier de Bizerte. La date de livraison prévue est fixée à la validation, en ajoutant le délai du devis en jours calendaires. Pour une commande directe, le responsable confirme les valeurs et peut préciser la date. À défaut, le délai du fournisseur s’applique. Aucun envoi externe n’est effectué.
@@ -94,7 +118,7 @@ Dans **Approvisionnement → Devis**, l’administrateur et le gestionnaire enre
 - La fiche regroupe les emplacements, les quantités physiques et les mouvements de ce lot depuis sa première réception. Un transfert interne ne change pas le solde global. Le bouton **Historique CSV** exporte le détail complet du lot.
 - **Imprimer l’étiquette** prépare une étiquette de 100 × 60 mm. Utiliser le bon format dans le pilote et désactiver les en-têtes du navigateur. Le QR est généré dans le navigateur et contient l’adresse de la fiche sans jeton de session. L’accès nécessite une connexion à LubriStock.
 - Sur le poste local, placer le curseur dans la recherche du registre et scanner le QR avec une douchette 2D en mode clavier, puis appuyer sur Entrée. Pour un téléphone, créer l’étiquette depuis une adresse stable accessible sur le réseau de l’usine. Une adresse localhost ou 127.0.0.1 désigne l’appareil qui la lit.
-- **Catalogue → Documents techniques** permet de rechercher les fiches techniques (FT) et les fiches de données de sécurité (FDS), repérer les liens manquants et exporter la liste. L’administrateur et le gestionnaire renseignent les URL HTTP ou HTTPS et la révision de la FDS. Les fichiers sont hébergés par leur source. La présence d’un lien ne garantit ni son accessibilité ni la validité du document.
+- **Catalogue → Documents techniques** permet de rechercher les fiches techniques (FT) et les fiches de données de sécurité (FDS), repérer les liens manquants et exporter la liste. Le gestionnaire renseigne les URL HTTP ou HTTPS et la révision de la FDS. Les fichiers sont hébergés par leur source. La présence d’un lien ne garantit ni son accessibilité ni la validité du document.
 - Après une réception ou une sortie, le bon est imprimable au format A4. Pour le réimprimer, cliquer sur sa référence dans les mouvements ou la fiche du lot. Les sorties sur plusieurs lots affichent une ligne à la fois à l’écran et toutes les lignes à l’impression. Les visas sont à signer sur papier.
 
 ### Prévisions et achats
@@ -105,7 +129,7 @@ Dans **Approvisionnement → Besoins et prévisions**, sélectionner un historiq
 - Le stock libre exclut les quantités expirées et réservées. L’autonomie donne le nombre de jours entiers couverts au rythme observé. L’estimation suppose ce rythme constant et ignore les livraisons et péremptions futures. La date n’est affichée que sur un horizon de dix ans.
 - Le seuil de commande est le plus élevé entre le seuil d’alerte et le stock de sécurité augmenté de la consommation prévue pendant le délai fournisseur. Sans délai renseigné, le seuil d’alerte s’applique.
 - Au seuil ou en dessous, la suggestion complète le stock libre et le solde des commandes non annulées pour atteindre la cible ou le seuil calculé si celui-ci est supérieur. Un reliquat peut couvrir le besoin sans garantir une livraison à temps. Le budget utilise les prix du catalogue.
-- L’administrateur et le gestionnaire peuvent préparer un bon modifiable. Le magasinier consulte les prévisions. Aucune commande n’est enregistrée ni envoyée automatiquement.
+- L’administrateur et le gestionnaire consultent les prévisions. Le gestionnaire peut préparer un bon modifiable. Le magasinier accède directement aux commandes dans **Approvisionnement**. À la réception, le serveur applique le prix de la commande ou, sans commande, celui du catalogue. Aucune commande n’est enregistrée ni envoyée automatiquement.
 
 ### Bilan mensuel
 
@@ -115,7 +139,7 @@ Deux mois clos sont comparés en entier. Pour un mois en cours, la période pré
 
 ### Administration et journal d’activité
 
-Dans **Utilisateurs → Comptes**, un administrateur peut corriger le nom, changer le rôle, désactiver ou réactiver un autre compte et révoquer ses sessions. La modification du rôle ou la désactivation invalide les anciens jetons dès la requête suivante, même après réactivation. La dernière connexion affichée correspond à la dernière authentification réussie enregistrée depuis la mise à jour.
+Dans **Utilisateurs → Comptes**, un administrateur peut corriger le nom, changer le rôle, désactiver un autre compte et révoquer ses sessions. La réactivation se fait dans **Archives**. La modification du rôle ou la désactivation invalide les anciens jetons dès la requête suivante, même après réactivation. La dernière connexion affichée correspond à la dernière authentification réussie enregistrée depuis la mise à jour.
 
 Dans **Utilisateurs → Journal d’activité**, l’administrateur peut filtrer par utilisateur, domaine et période (heure de Tunis), rechercher une référence et ouvrir **Détails** pour comparer les valeurs modifiées. L’export CSV reprend toutes les pages filtrées, dans la limite de 5 000 événements par export. Pour un volume supérieur, réduire la période.
 
@@ -125,12 +149,45 @@ La migration `0007_journal` commence un historique sans reconstitution rétroact
 
 À la connexion, la page d’accueil présente les priorités du rôle associé à la session. Les indicateurs ouvrent les listes filtrées et les lignes permettent de consulter les opérations concernées.
 
-- **Administrateur** — valeur du stock, validations en attente, comptes actifs par rôle et derniers mouvements.
-- **Gestionnaire** — demandes et inventaires à valider, alertes de stock et commandes à recevoir.
-- **Magasinier** — demandes à préparer ou à remettre, réceptions en attente et inventaires en cours de comptage.
-- **Maintenance** — demandes personnelles et planning partagé des interventions, avec les retards séparés des échéances à venir.
+- **Administrateur** — valeur du stock, demandes en attente, inventaires soumis, alertes, état du service IA, comptes, dernières connexions et mouvements.
+- **Gestionnaire** — demandes et inventaires à valider, valeur du stock, alertes, ruptures, risques élevés et commandes ouvertes ou en retard.
+- **Magasinier** — demandes à préparer ou à remettre, réceptions en attente, inventaires en cours de comptage, ruptures et lots proches de leur échéance. Les réceptions et sorties du jour comptent les bons distincts à l’heure de Tunis. La vue du stock affiche les quantités consommées par catégorie et les alertes de seuil et de péremption.
+- **Maintenance** — demandes personnelles et planning partagé des interventions, avec les retards séparés des échéances à venir. Les rapports se limitent à la fiche de stock et aux quantités consommées par équipement. Les écrans, les exports et les bons excluent les montants.
 
 Le lien **Vue du stock** donne accès aux graphiques et au choix de la période. Les priorités sont actualisées toutes les minutes quand la page est visible, au retour sur la fenêtre ou à la demande.
+
+### Archives
+
+Ouvrez **Archives** dans le menu latéral ou utilisez `#/archives`. La recherche porte sur la référence, le libellé et le commentaire. Les dates sont celles de l’archivage, à l’heure de Tunis. Les compteurs suivent les filtres. Un élément désactivé manuellement entre dans les deux compteurs correspondants.
+
+| Rôle | Archives visibles | Archivage manuel |
+| --- | --- | --- |
+| Administrateur | Tous les modules et tous les destinataires | Comptes par désactivation et dossiers clôturés admissibles |
+| Gestionnaire de stock | Tous les modules sauf les comptes, avec ses seules notifications | Produits, fournisseurs, devis, commandes, demandes et inventaires |
+| Magasinier | Produits, fournisseurs, commandes, inventaires, demandes livrées et ses notifications | Aucun dossier métier |
+| Maintenance | Produits, équipements, interventions, ses demandes et ses notifications | Équipements, interventions et ses demandes livrées |
+
+Les comptes et produits désactivés, les dossiers annulés ou refusés, les devis expirés et les notifications masquées ou résolues rejoignent automatiquement le registre. La migration `0012_archives` reprend les dossiers existants. Un tiret indique que l’auteur ou la date est inconnu.
+
+La case d’en-tête (**Toute la page** sur mobile) coche toutes les lignes de la page affichée, quel que soit leur état. **Exporter la sélection** crée un CSV des lignes cochées avec les colonnes de données visibles. Changer de page, de tri ou de filtre efface la sélection. **Désélectionner** permet de l’effacer à tout moment.
+
+Le nombre sur **Archiver** indique combien de lignes cochées peuvent être archivées. Vérifiez la liste proposée, puis indiquez un motif commun et confirmez. Les autres lignes restent inchangées.
+
+Les demandes et commandes doivent être livrées, les devis acceptés, les inventaires validés et les interventions réalisées. Les produits, fournisseurs et équipements avec du stock, des produits actifs liés ou des opérations en cours restent disponibles dans leurs listes. Le serveur revérifie chaque ligne à la confirmation. Si une seule ligne est devenue indisponible, toute l’opération est annulée.
+
+Dans **Utilisateurs**, l’administrateur peut sélectionner plusieurs comptes et confirmer **Désactiver** pour les archiver et révoquer leurs sessions. Son propre compte reste actif même s’il le sélectionne.
+
+Seul un administrateur peut filtrer par acteur et rôle, restaurer les dossiers ou retirer des archives après confirmation. La restauration réactive les fiches désactivées et conserve le statut des dossiers clôturés. Aucun mouvement de stock n’est rejoué. La suppression retire définitivement l’entrée du registre et conserve le dossier métier, les rapports et le journal. Pour les notifications, la suppression efface la notification archivée. La restauration personnelle des alertes masquées reste disponible dans **Notifications → Masquées**.
+
+### Notifications
+
+La cloche indique le nombre de notifications non vues et affiche les cinq plus récentes. Ouvrir une ligne marque la notification comme vue et mène à la fiche correspondante. « Afficher toutes les notifications » ouvre la page **Notifications**, également accessible depuis le menu latéral. Les filtres de dates portent sur la réception, à l’heure de Tunis.
+
+Chaque utilisateur peut modifier l’état de lecture et masquer ses notifications, individuellement ou par sélection sur la page. **Masquées** permet de les restaurer tant que la situation reste d’actualité. Une alerte résolue passe dans **Archives**. Une nouvelle alerte est émise si la situation se reproduit ou si le niveau de gravité change.
+
+Seul l’administrateur peut consulter les archives de tous les destinataires et les supprimer définitivement après confirmation. La suppression ne modifie aucun dossier métier. Le journal conserve l’auteur, la date et le nombre de suppressions. Un identifiant technique empêche une alerte supprimée de revenir tant que sa cause persiste.
+
+La migration additive `0010_notifications` est appliquée au démarrage du conteneur API. La première synchronisation prend en compte les situations en cours, sans reconstituer les alertes passées. La synchronisation se répète après les changements métier et toutes les minutes.
 
 ### Demandes internes
 
@@ -186,12 +243,12 @@ npm run typecheck                   # à lancer dans backend/ et frontend/
 ## 7. Scénario de vérification : réception → sortie FEFO → alerte
 Sur une base fraîchement initialisée :
 1. Connexion `gestion@demo.tn`. Catalogue → **+ Produit** : code `TEST-01`, huile, unité L, sécurité 10, seuil 50, cible 200, prix 5.
-2. Mouvements → Réception : lot `A`, DLUO dans 12 mois, Bidon 20 L × 3, emplacement A-R1.
+2. Connexion `magasin@demo.tn`. Dans Mouvements → Réception, justifier chaque réception sans commande. Saisir le lot `A`, DLUO dans 12 mois, Bidon 20 L × 3, emplacement A-R1.
 3. Réception : lot `B`, DLUO dans 4 mois, Bidon 20 L × 2. Stock = 100 L.
-4. Sortie de 55 L → **Proposer les lots** : 40 L du lot B, puis 15 L du lot A. Valider, imprimer le bon.
+4. Justifier la sortie directe de 55 L → **Proposer les lots** : 40 L du lot B, puis 15 L du lot A. Valider, imprimer le bon.
    Stock = 45 L, badge **Stock bas**.
 5. Lots : le lot A affiche 2 pleins + 5 L entamés.
-6. Réapprovisionnement : `TEST-01`, à commander 155 L.
+6. Reconnexion `gestion@demo.tn`. Réapprovisionnement de `TEST-01`, à commander 155 L.
 7. Rapports → Fiche de Stock de `TEST-01` : solde final 45 L.
 8. Connexion `maintenance@demo.tn` : le menu Mouvements est absent.
 
@@ -231,3 +288,23 @@ Dans `frontend`, exécuter `npm run typecheck` puis `npm run build`.
 - Jeton conservé dans sessionStorage ; limitation des tentatives de connexion en mémoire.
 - Les emplacements sont définis hors de l’interface.
 - Les bons de commande sont internes et limités à une référence par bon.
+
+## Barre latérale
+
+Sur ordinateur, seul le bouton à droite de la barre latérale permet de la déployer ou de la réduire. En mode réduit, survolez une icône pour lire son libellé. Le navigateur mémorise le choix de chaque compte. Sur mobile, le bouton de menu conserve son fonctionnement habituel.
+
+## Compte personnel et mots de passe
+
+Chaque utilisateur peut ouvrir **Mon profil** en cliquant sur son avatar dans la barre supérieure. L’onglet **Informations** permet de modifier son nom et son adresse e-mail. Un changement d’adresse nécessite le mot de passe actuel. L’onglet **Mot de passe** permet de choisir un nouveau mot de passe de 10 caractères minimum. Le rôle et l’activation restent sous le contrôle de l’administrateur.
+
+La migration `0009_compte` impose à tous les comptes existants un changement de mot de passe lors de leur prochaine connexion. Les nouveaux comptes et les comptes de démonstration doivent aussi remplacer leur mot de passe initial avant d’accéder aux fonctions métier. Changer un mot de passe révoque toutes les sessions ; une nouvelle connexion est nécessaire. Le seed ne remplace pas les mots de passe déjà enregistrés.
+
+Dans **Utilisateurs → Modifier le compte**, l’administrateur peut modifier l’e-mail des autres comptes. L’adresse doit être valide et unique ; un changement révoque les sessions et la prochaine connexion utilise la nouvelle adresse. La modification figure dans le journal.
+
+Le bouton **stylo** ouvre la modification du compte : l’onglet **Informations et e-mail** permet de modifier le profil et l’onglet **Mot de passe** permet la réinitialisation.
+
+Dans **Utilisateurs**, l’administrateur peut réinitialiser le mot de passe d’un autre compte. Il définit et confirme un mot de passe temporaire, à transmettre personnellement (aucun e-mail automatique). Les anciennes sessions sont révoquées. L’utilisateur doit remplacer ce mot de passe temporaire à sa prochaine connexion. L’administrateur change son propre mot de passe dans **Mon profil**. Les secrets et leurs hashes ne figurent jamais dans le journal.
+
+### Fond animé de la page de connexion
+
+Le formulaire de connexion est centré sur un panneau translucide, sans photographie dans le formulaire. Le fond local `frontend/public/sotulub/login-background.webm` réunit les quatre animations fournies (`g1.gif`, `g2.gif`, `g3.gif` et `Gemini_Generated_Gif.gif`) dans cet ordre, chacun une seule fois pendant ses 3 secondes d’origine. La séquence complète de 12 secondes est ensuite relue en boucle, sans doublage de chaque animation. Un fondu GSAP de 450 ms superpose la dernière image de la scène précédente au début de la suivante, y compris au retour à la première scène ; les frontières restent synchronisées sur le temps vidéo. Les GIF d’origine sont conservés. Aucun bouton de lecture n’est affiché ; la préférence système de réduction des animations affiche uniquement `login-poster.webp`. La vidéo est aussi mise en pause lorsque l’onglet est masqué. Aucun média externe n’est chargé.

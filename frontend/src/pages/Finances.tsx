@@ -1,6 +1,8 @@
+import { tr } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 import { useState } from 'react';
 import { Download, Printer } from 'lucide-react';
-import { Bouton, Erreur, Table } from '../components/ui';
+import { Erreur, Table, cellule } from '../components/ui';
 import { dinars, exporterCsv, nombre, qte, useApi } from '../lib';
 import './pilotage.css';
 
@@ -70,59 +72,35 @@ export default function Finances() {
   }
   return (
     <section className="space-y-3">
-      <div className="barre no-print filtres-pilotage">
-        <input
-          className="champ"
-          type="month"
-          aria-label="Mois du bilan"
-          value={mois}
-          max={courant}
-          min="1000-01"
-          onChange={(e) => {
-            choisir(e.target.value);
-            filtrer('');
-          }}
-        />
-        <select
-          className="champ"
-          aria-label="Atelier"
-          value={atelier}
-          onChange={(e) => filtrer(e.target.value)}
-        >
-          <option value="">Tous les ateliers</option>
-          {[...groupes.keys()].sort().map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
-        <Bouton secondaire disabled={!lignes.length} onClick={exporter}>
-          <Download size={16} />
-          Exporter en CSV
-        </Bouton>
-        <Bouton secondaire disabled={!lignes.length} onClick={() => window.print()}>
-          <Printer size={16} />
-          Imprimer
-        </Bouton>
-      </div>
+      <BarreFiltres
+        label={tr("Filtres et actions du bilan mensuel")}
+        dates={[{ label: tr('Mois du bilan'), type: 'month', value: mois, min: '1000-01', max: courant, onChange: v => { choisir(v); filtrer(''); } }]}
+        filtres={[{ label: tr('Atelier'), value: atelier, onChange: filtrer, options: [
+          { value: '', label: tr('Tous les ateliers') }, ...[...groupes.keys()].sort().map(value => ({ value, label: value })),
+        ] }]}
+        actions={[
+          { label: tr('Exporter en CSV'), icon: <Download className="size-4" />, isDisabled: !lignes.length, onClick: exporter },
+          { label: tr('Imprimer'), icon: <Printer className="size-4" />, isDisabled: !lignes.length, onClick: () => window.print() },
+        ]}
+      />
       <Erreur message={erreur} />
-      {!erreur && !data && <p role="status">Chargement du bilan…</p>}
+      {!erreur && !data && <p role="status">{tr("Chargement du bilan…")}</p>}
       {data && (
         <>
           <header className="flex items-baseline flex-wrap justify-between gap-1">
-            <h2 className="font-semibold">Coût net · {atelier || 'Tous les ateliers'}</h2>
+            <h2 className="font-semibold">{tr("Coût net ·")} {atelier || tr('Tous les ateliers')}</h2>
             <p className="text-sm text-slate-500">
-              {periode(data.periode)} · Comparé au {periode(data.avant)}
+              {periode(data.periode)} {tr("· Comparé au")} {periode(data.avant)}
             </p>
           </header>
           <div className="mesures synthese">
             <div>
-              <span>Coût de la période</span>
+              <span>{tr("Coût de la période")}</span>
               <strong>{dinars(actuel.cout)}</strong>
-              <small>Précédent · {dinars(avant.cout)}</small>
+              <small>{tr("Précédent ·")} {dinars(avant.cout)}</small>
             </div>
             <div>
-              <span>Écart de coût</span>
+              <span>{tr("Écart de coût")}</span>
               <strong>
                 {signe(diff)}
                 {dinars(diff)}
@@ -131,17 +109,17 @@ export default function Finances() {
                 {avant.cout > 0
                   ? signe(diff) + nombre(Math.round((diff / avant.cout) * 1000) / 10) + ' %'
                   : avant.cout === 0
-                    ? 'Coût précédent nul'
-                    : 'Coût précédent négatif'}
+                    ? tr('Coût précédent nul')
+                    : tr('Coût précédent négatif')}
               </small>
             </div>
             <div>
-              <span>Consommation nette</span>
+              <span>{tr("Consommation nette")}</span>
               <strong>
                 {qte(actuel.L, 'L')} · {qte(actuel.KG, 'KG')}
               </strong>
               <small>
-                Précédent · {qte(avant.L, 'L')} · {qte(avant.KG, 'KG')}
+                {tr("Précédent ·")} {qte(avant.L, 'L')} · {qte(avant.KG, 'KG')}
               </small>
             </div>
           </div>
@@ -149,18 +127,18 @@ export default function Finances() {
             <Table
               key={atelier + mois}
               colonnes={[
-                atelier ? 'Équipement' : 'Atelier',
-                'Litres',
-                'Kilogrammes',
-                'Coût précédent',
-                'Coût net',
-                'Écart',
+                atelier ? tr('Équipement') : tr('Atelier'),
+                tr('Litres'),
+                tr('Kilogrammes'),
+                tr('Coût précédent'),
+                tr('Coût net'),
+                tr('Écart'),
               ]}
-              vide="Aucune sortie ni aucun retour sur les deux périodes"
+              vide={tr("Aucune sortie ni aucun retour sur les deux périodes")}
               lignes={lignes.map((l) => {
                 const delta = ecart(l.actuel.cout, l.precedent.cout);
                 return [
-                  atelier ? (
+                  cellule(atelier ? l.code : l.atelier, atelier ? (
                     <div className="grid">
                       <strong>{l.code}</strong>
                       <small>{l.machine}</small>
@@ -176,23 +154,22 @@ export default function Finances() {
                     >
                       {l.atelier}
                     </a>
-                  ),
-                  nombre(l.actuel.L),
-                  nombre(l.actuel.KG),
-                  dinars(l.precedent.cout),
-                  <div className="cout-atelier">
+                  )),
+                  cellule(l.actuel.L, nombre(l.actuel.L)),
+                  cellule(l.actuel.KG, nombre(l.actuel.KG)),
+                  cellule(l.precedent.cout, dinars(l.precedent.cout)),
+                  cellule(l.actuel.cout, <div className="cout-atelier">
                     <strong>{dinars(l.actuel.cout)}</strong>
                     <span aria-hidden="true" style={{ width: (Math.abs(l.actuel.cout) / max) * 100 + '%' }} />
-                  </div>,
-                  signe(delta) + dinars(delta),
+                  </div>),
+                  cellule(delta, signe(delta) + dinars(delta)),
                 ];
               })}
             />
           </section>
           <p className="text-sm text-slate-500">
-            Sorties moins retours au coût historique.{' '}
-            {atelier ? '' : 'Sélectionnez un atelier pour voir les équipements. '}Pour le mois en cours, le
-            comparatif s’arrête au même jour du mois précédent, si disponible.
+            {tr("Sorties moins retours au coût historique.")}{' '}
+            {atelier ? '' : tr('Sélectionnez un atelier pour voir les équipements. ')}{tr("Pour le mois en cours, le comparatif s’arrête au même jour du mois précédent, si disponible.")}
           </p>
         </>
       )}

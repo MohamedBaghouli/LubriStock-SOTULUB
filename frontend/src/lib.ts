@@ -1,12 +1,13 @@
+import { tr, locale } from './i18';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 
-export const nombre = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 3 });
+export const nombre = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 3 });
 export const unite = (u: string) => (u === 'KG' ? 'kg' : 'L');
 export const qte = (n: number, u: string) => `${nombre(n)} ${unite(u)}`;
 export const dinars = (n: number) =>
-  `${n.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} TND`;
-export const jour = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
+  `${n.toLocaleString(locale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 })} TND`;
+export const jour = (d: string | null) => (d ? new Date(d).toLocaleDateString(locale()) : '—');
 const intitules: Record<string, string> = {
   ISO_VG: 'ISO VG',
   NLGI: 'NLGI',
@@ -22,7 +23,7 @@ const intitules: Record<string, string> = {
   ENTREE: 'Entrée',
   RECEPTION: 'Réception',
 };
-export const libelle = (v: string) => intitules[v] ?? v.charAt(0) + v.slice(1).toLowerCase().replaceAll('_', ' ');
+export const libelle = (v: string) => tr(intitules[v] ?? v.charAt(0) + v.slice(1).toLowerCase().replaceAll('_', ' '));
 
 /** Loads a GET endpoint; `recharger` refreshes after a change. */
 export function useApi<T>(chemin: string | null, exigerVersionCourante = false) {

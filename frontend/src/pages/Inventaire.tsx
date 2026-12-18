@@ -1,12 +1,15 @@
+import Archiver, { TableSelection } from '../components/Archiver';
+import { tr } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 import { ClipboardList, Plus, Printer } from 'lucide-react';
 import { Modal, Confirmer, notifier } from '../components/Modal';
 import { useState } from 'react';
 import { api } from '../api';
-import { Bouton, Carte, Champ, Erreur, Formulaire, Table } from '../components/ui';
+import { Bouton, Carte, Champ, Erreur, Formulaire, Table, cellule } from '../components/ui';
 import { jour, qte, useApi } from '../lib';
 import type { References, Unite, User } from '../types';
 
-type Resume = { id: number; libelle: string; statut: string; created_at: string; createur: { nom: string } };
+export type Resume = { archive: boolean; id: number; libelle: string; statut: string; created_at: string; createur: { nom: string } };
 type Ligne = {
   id: number;
   emplacement: string;
@@ -22,32 +25,38 @@ type Ligne = {
   compte_pleins: number | null;
   compte_entame: number | null;
 };
-type Detail = { id: number; libelle: string; statut: string; lignes: Ligne[] };
+export type Detail = { a_compte: boolean; id: number; libelle: string; statut: string; lignes: Ligne[] };
 type Saisie = Record<number, { pleins: string; entame: string }>;
+
+export function ecartComptage(l: Ligne, pleins = l.compte_pleins, entame = l.compte_entame) {
+  if (pleins === null || entame === null) return null;
+  return Math.round(((pleins - l.theorique_pleins) * l.contenance + entame - l.theorique_entame) * 1000) / 1000;
+}
 
 function Feuille({ id, user, apres, fermer }: { fermer: () => void; id: number; user: User; apres: () => void }) {
   const [quitter, setQuitter] = useState(false);
   const detail = useApi<Detail>(`/inventaires/${id}`);
   const [modifications, setSaisie] = useState<Saisie>({});
-  const [erreur, setErreur] = useState('');
+  const [motif, justifier] = useState('');
   const [envoi, setEnvoi] = useState(false);
-  const [confirmation, demander] = useState<'soumettre' | 'valider' | 'rouvrir' | 'annuler'>();
+  const [confirmation, demander] = useState<'enregistrer' | 'soumettre' | 'valider' | 'rouvrir' | 'annuler'>();
   const choix = {
-    soumettre: ['Soumettre la feuille', 'Le comptage sera verrouillé en attente de validation.', 'Soumettre'],
+    enregistrer: [tr('Enregistrer le comptage'), tr('Les quantités saisies seront enregistrées dans le brouillon.'), tr('Enregistrer')],
+    soumettre: [tr('Soumettre la feuille'), tr('Le comptage sera verrouillé en attente de validation.'), tr('Soumettre')],
     valider: [
-      'Valider et ajuster le stock',
-      'Les écarts du comptage seront appliqués au stock du dépôt.',
-      'Valider et ajuster',
+      tr('Valider et ajuster le stock'),
+      tr('Les écarts du comptage seront appliqués au stock du dépôt.'),
+      tr('Valider et ajuster'),
     ],
     rouvrir: [
-      'Renvoyer en correction',
-      'Le magasinier pourra modifier le comptage avant une nouvelle soumission.',
-      'Renvoyer',
+      tr('Renvoyer en correction'),
+      tr('Le magasinier pourra modifier le comptage avant une nouvelle soumission.'),
+      tr('Renvoyer'),
     ],
     annuler: [
-      'Annuler la feuille',
-      'La feuille sera annulée. Les stocks resteront inchangés.',
-      'Annuler la feuille',
+      tr('Annuler la feuille'),
+      tr('La feuille sera annulée. Les stocks resteront inchangés.'),
+      tr('Annuler la feuille'),
     ],
   };
   const d = detail.data;
@@ -56,11 +65,11 @@ function Feuille({ id, user, apres, fermer }: { fermer: () => void; id: number; 
       <>
         <Erreur message={detail.erreur} />
         <Bouton secondaire onClick={fermer}>
-          Retour aux inventaires
+          {tr("Retour aux inventaires")}
         </Bouton>
       </>
     ) : (
-      <p role="status">Chargement de la feuille…</p>
+      <p role="status">{tr("Chargement de la feuille…")}</p>
     );
   const saisie: Saisie = Object.fromEntries(
     d.lignes.map((l) => [
@@ -72,38 +81,20 @@ function Feuille({ id, user, apres, fermer }: { fermer: () => void; id: number; 
     ]),
   );
 
-  const brouillon = d.statut === 'BROUILLON' && user.role !== 'MAINTENANCE';
-  const peutValider = d.statut === 'SOUMIS' && (user.role === 'ADMIN' || user.role === 'GESTIONNAIRE_STOCK');
+  const gestion = user.role === 'GESTIONNAIRE_STOCK';
+  const brouillon = d.statut === 'BROUILLON' && (gestion || user.role === 'MAGASINIER');
+  const soumis = d.statut === 'SOUMIS' && (gestion || user.role === 'ADMIN');
+  const peutValider = soumis && !d.a_compte;
+  const exceptionnel = (brouillon && gestion) || (peutValider && user.role === 'ADMIN');
+  const bloque = envoi || (exceptionnel && motif.trim().length < 3);
   const nb = (v?: string) => (v === undefined || v === '' ? null : Number(v));
 
   function ecart(l: Ligne) {
-    const p = nb(saisie[l.id]?.pleins),
-      e = nb(saisie[l.id]?.entame);
-    if (p === null || e === null) return null;
-    // Rounded to 3 decimals, like the database.
-    return (
-      Math.round((p * l.contenance + e - (l.theorique_pleins * l.contenance + l.theorique_entame)) * 1000) / 1000
-    );
-  }
-  async function agir(f: () => Promise<unknown>) {
-    if (envoi) return;
-    setEnvoi(true);
-    setErreur('');
-    try {
-      await f();
-      setSaisie({});
-      detail.recharger();
-      apres();
-      notifier('Comptage enregistré.');
-    } catch (e) {
-      setErreur((e as Error).message);
-    } finally {
-      setEnvoi(false);
-    }
+    return ecartComptage(l, nb(saisie[l.id]?.pleins), nb(saisie[l.id]?.entame));
   }
   const enregistrer = (soumettre: boolean) =>
     api(`/inventaires/${id}/comptage`, 'PUT', {
-      soumettre,
+      soumettre, motif: exceptionnel ? motif : undefined,
       lignes: d.lignes.map((l) => ({
         id: l.id,
         compte_pleins: nb(saisie[l.id]?.pleins),
@@ -131,52 +122,58 @@ function Feuille({ id, user, apres, fermer }: { fermer: () => void; id: number; 
         <>
           {brouillon && (
             <>
-              <Bouton secondaire disabled={envoi} onClick={() => agir(() => enregistrer(false))}>
-                Enregistrer
+              <Bouton secondaire disabled={bloque} onClick={() => demander('enregistrer')}>
+                {tr("Enregistrer")}
               </Bouton>
               <Bouton
-                disabled={envoi || d.lignes.some((l) => ecart(l) === null)}
+                disabled={bloque || d.lignes.some((l) => ecart(l) === null)}
                 onClick={() => demander('soumettre')}
               >
-                Soumettre
+                {tr("Soumettre")}
               </Bouton>
             </>
           )}
           {peutValider && (
-            <Bouton disabled={envoi} onClick={() => demander('valider')}>
-              Valider et ajuster
+            <Bouton disabled={bloque} onClick={() => demander('valider')}>
+              {tr("Valider et ajuster")}
             </Bouton>
           )}
-          {peutValider && (
+          {soumis && gestion && (
             <Bouton secondaire disabled={envoi} onClick={() => demander('rouvrir')}>
-              Renvoyer en correction
+              {tr("Renvoyer en correction")}
             </Bouton>
           )}
-          {(brouillon || peutValider) && ['ADMIN', 'GESTIONNAIRE_STOCK'].includes(user.role) && (
+          {(brouillon || soumis) && gestion && (
             <Bouton className="btn-danger" disabled={envoi} onClick={() => demander('annuler')}>
-              Annuler la feuille
+              {tr("Annuler la feuille")}
             </Bouton>
           )}
           <Bouton secondaire onClick={() => print()}>
             <Printer size={16} />
-            Imprimer
+            {tr("Imprimer")}
           </Bouton>
           <Bouton
             secondaire
             disabled={envoi}
             onClick={() => (brouillon && Object.keys(modifications).length ? setQuitter(true) : fermer())}
           >
-            Fermer
+            {tr("Fermer")}
           </Bouton>
         </>
       }
     >
+      {soumis && d.a_compte && <p role="status">{tr('Un autre responsable doit valider votre comptage.')}</p>}
+      {exceptionnel && <section className="no-print">
+        <Champ label={tr(brouillon ? 'Motif du comptage exceptionnel' : 'Motif de la validation exceptionnelle')}>
+          <input className="champ" required minLength={3} maxLength={500} value={motif} onChange={e => justifier(e.target.value)} />
+        </Champ>
+      </section>}
       {quitter && (
         <Confirmer
-          titre="Fermer la feuille"
-          texte="Les dernières saisies de comptage ne sont pas enregistrées. Voulez-vous les abandonner ?"
+          titre={tr("Fermer la feuille")}
+          texte={tr("Les dernières saisies de comptage ne sont pas enregistrées. Voulez-vous les abandonner ?")}
           danger
-          bouton="Abandonner"
+          bouton={tr("Abandonner")}
           fermer={() => setQuitter(false)}
           action={async () => fermer()}
         />
@@ -189,31 +186,37 @@ function Feuille({ id, user, apres, fermer }: { fermer: () => void; id: number; 
           danger={confirmation === 'annuler'}
           fermer={() => demander(undefined)}
           action={async () => {
-            if (confirmation === 'soumettre') await enregistrer(true);
-            else await api('/inventaires/' + id + '/' + confirmation, 'POST');
-            setErreur('');
-            setSaisie({});
-            detail.recharger();
-            apres();
-            notifier('Inventaire mis à jour.');
+            setEnvoi(true);
+            try {
+              if (confirmation === 'enregistrer' || confirmation === 'soumettre')
+                await enregistrer(confirmation === 'soumettre');
+              else await api('/inventaires/' + id + '/' + confirmation, 'POST',
+                confirmation === 'valider' && exceptionnel ? { motif } : undefined);
+              justifier('');
+              setSaisie({});
+              detail.recharger();
+              apres();
+              notifier(confirmation === 'enregistrer' ? tr('Comptage enregistré.') : tr('Inventaire mis à jour.'));
+            } finally {
+              setEnvoi(false);
+            }
           }}
         />
       )}
-      <Erreur message={erreur} />
       <div className="print-area">
         <p className="mb-3 text-sm font-medium">
-          {d.libelle} · {d.lignes.filter((l) => ecart(l) !== null).length} / {d.lignes.length} lignes comptées ·
-          Écarts ({d.lignes.filter((l) => !!ecart(l)).length})
+          {d.libelle} · {d.lignes.filter((l) => ecart(l) !== null).length} / {d.lignes.length} {tr("lignes comptées · Écarts (")}{d.lignes.filter((l) => !!ecart(l)).length})
         </p>
         <Table
+          fixes={[4, 5, 6]}
           colonnes={[
-            'Emplacement',
-            'Produit / lot',
-            'Conditionnement',
-            'Théorique (pleins + entamé)',
-            'Pleins comptés',
-            'Entamé compté',
-            'Écart',
+            tr('Emplacement'),
+            tr('Produit / lot'),
+            tr('Conditionnement'),
+            tr('Théorique (pleins + entamé)'),
+            tr('Pleins comptés'),
+            tr('Entamé compté'),
+            tr('Écart'),
           ]}
           lignes={d.lignes.map((l) => {
             const e = ecart(l);
@@ -221,9 +224,9 @@ function Feuille({ id, user, apres, fermer }: { fermer: () => void; id: number; 
               l.emplacement,
               `${l.code} · ${l.numero_lot}`,
               l.conditionnement,
-              l.vrac
+              cellule(l.theorique_pleins * l.contenance + l.theorique_entame, l.vrac
                 ? qte(l.theorique_entame, l.unite)
-                : `${l.theorique_pleins} + ${qte(l.theorique_entame, l.unite)}`,
+                : `${l.theorique_pleins} + ${qte(l.theorique_entame, l.unite)}`),
               champ(l, 'pleins'),
               champ(l, 'entame'),
               e === null ? (
@@ -246,15 +249,16 @@ export default function Inventaire({ user, etat }: { user: User; etat: string | 
   const [filtre, filtrer] = useState(etat === 'SOUMIS' || etat === 'BROUILLON' ? etat : '');
   const liste = useApi<Resume[]>('/inventaires');
   const refs = useApi<References>('/references');
+  const peutCreer = user.role === 'MAGASINIER' || user.role === 'GESTIONNAIRE_STOCK';
   const [creation, creer] = useState(false);
   const [ouvert, setOuvert] = useState<number>();
   const zones = [...new Set(refs.data?.emplacements.map((e) => e.zone))];
   return (
     <div className="space-y-4">
-      {creation && user.role !== 'MAINTENANCE' && (
-        <Modal titre="Nouvelle feuille de comptage" icone={ClipboardList} fermer={() => creer(false)} compacte>
+      {creation && peutCreer && (
+        <Modal titre={tr("Nouvelle feuille de comptage")} icone={ClipboardList} fermer={() => creer(false)} compacte>
           <Formulaire
-            bouton="Créer la feuille"
+            bouton={tr("Créer la feuille")}
             apres={() => {
               creer(false);
               liste.recharger();
@@ -263,12 +267,12 @@ export default function Inventaire({ user, etat }: { user: User; etat: string | 
               setOuvert((await api<{ id: number }>('/inventaires', 'POST', v)).id);
             }}
           >
-            <Champ label="Libellé">
+            <Champ label={tr("Libellé")}>
               <input className="champ" name="libelle" required />
             </Champ>
-            <Champ label="Zone">
+            <Champ label={tr("Zone")}>
               <select className="champ" name="zone">
-                <option value="">Tout le dépôt</option>
+                <option value="">{tr("Tout le dépôt")}</option>
                 {zones.map((z) => (
                   <option value={z} key={z}>
                     {z}
@@ -288,45 +292,35 @@ export default function Inventaire({ user, etat }: { user: User; etat: string | 
           apres={liste.recharger}
         />
       ) : (
-        <Carte
-          titre="Feuilles de comptage"
-          actions={
-            <>
-              <select
-                className="champ w-auto"
-                aria-label="État des inventaires"
-                value={filtre}
-                onChange={(e) => filtrer(e.target.value)}
-              >
-                <option value="">Tous les états</option>
-                <option value="SOUMIS">À valider</option>
-                <option value="BROUILLON">Brouillons</option>
-                <option value="VALIDE">Validés</option>
-                <option value="ANNULE">Annulés</option>
-              </select>
-              <Bouton onClick={() => creer(true)}>
-                <Plus size={18} />
-                Nouvelle feuille
-              </Bouton>
-            </>
-          }
-        >
+        <Carte titre={tr("Feuilles de comptage")}>
+          <BarreFiltres
+            label={tr("Filtres et actions des inventaires")}
+            filtres={[{ label: tr('État des inventaires'), value: filtre, onChange: filtrer, options: [
+              { value: '', label: tr('Tous les états') }, { value: 'SOUMIS', label: tr('À valider') },
+              { value: 'BROUILLON', label: tr('Brouillons') }, { value: 'VALIDE', label: tr('Validés') }, { value: 'ANNULE', label: tr('Annulés') },
+            ] }]}
+            reinitialiser={filtre ? () => filtrer('') : undefined}
+            actions={[peutCreer && { label: tr('Nouvelle feuille'), variant: 'primary', icon: <Plus className="size-4" />, onClick: () => creer(true) }]}
+          />
           <Erreur message={liste.erreur || refs.erreur} />
-          <Table
-            colonnes={['N°', 'Libellé', 'Date', 'Créé par', 'Statut', '']}
+          <TableSelection
+            module="Inventaire" autorise={user.role !== 'MAGASINIER'} libelle={i => i.libelle} actualiser={liste.recharger} admissible={i => i.statut === 'VALIDE'}
+            colonnes={['N°', tr('Libellé'), tr('Date'), tr('Créé par'), tr('Statut'), '']}
             key={filtre}
-            lignes={(liste.data ?? [])
-              .filter((i) => !filtre || i.statut === filtre)
-              .map((i) => [
+            donnees={(liste.data ?? []).filter(i => !i.archive)
+              .filter((i) => !filtre || i.statut === filtre)}
+            cellules={(i) => [
                 i.id,
                 i.libelle,
-                jour(i.created_at),
+                cellule(i.created_at, jour(i.created_at)),
                 i.createur.nom,
                 i.statut,
-                <Bouton secondaire onClick={() => setOuvert(i.id)}>
-                  Ouvrir
-                </Bouton>,
-              ])}
+                <section className="flex items-center gap-2"><Bouton secondaire onClick={() => setOuvert(i.id)}>
+                  {tr("Ouvrir")}
+                </Bouton>
+                  {user.role !== 'MAGASINIER' && i.statut === 'VALIDE' && <Archiver module="Inventaire" id={i.id} libelle={i.libelle} actualiser={liste.recharger} />}
+                </section>,
+              ]}
           />
         </Carte>
       )}

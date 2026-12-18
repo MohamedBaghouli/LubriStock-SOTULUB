@@ -11,8 +11,8 @@
   overflow-wrap: anywhere;
   line-height: 1.45;
   font-size: 0.875rem;
-  background: #fff;
-  color: #0c1930;
+  background: var(--paper);
+  color: var(--ink);
 }
 .etiquette-lot svg {
   width: 100%;
@@ -27,12 +27,18 @@
 }
 .entete-lot {
   font-size: 0.8rem;
-  color: #005b50;
+  color: var(--deep);
 }
 .entete-lot img {
   height: 2rem;
   width: 2rem;
   object-fit: contain;
+}
+@media screen {
+  [data-mode='dark'] .entete-lot img {
+    background: white;
+    border-radius: var(--field);
+  }
 }
 .etiquette-lot h2 {
   font-size: 1.15rem;

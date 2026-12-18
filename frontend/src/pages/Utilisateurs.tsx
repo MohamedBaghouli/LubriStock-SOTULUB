@@ -1,9 +1,12 @@
+import { TableSelection } from '../components/Archiver';
+import { tr } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 import { useState } from 'react';
-import { UserPlus, Pencil, History, UserRoundCheck, UserRoundX, LogOut } from 'lucide-react';
+import { UserPlus, Pencil, History, UserRoundX, LogOut } from 'lucide-react';
 import { Modal, Confirmer, notifier } from '../components/Modal';
 import Journal, { horodatage } from './Journal';
 import { api } from '../api';
-import { Bouton, Recherche, Champ, Erreur, Formulaire, Table } from '../components/ui';
+import { Champ, Erreur, Formulaire, cellule } from '../components/ui';
 import { libelle, useApi } from '../lib';
 import type { Role, User } from '../types';
 
@@ -13,32 +16,31 @@ const ROLES: Role[] = ['ADMIN', 'GESTIONNAIRE_STOCK', 'MAGASINIER', 'MAINTENANCE
 export default function Utilisateurs({
   user,
   filtreRole,
-  actifs,
   journal,
   acteur,
 }: {
   user: User;
   filtreRole: string | null;
-  actifs: boolean;
   journal: boolean;
   acteur: string;
 }) {
-  const comptes = useApi<Compte[]>('/utilisateurs');
+  const comptes = useApi<Compte[]>(journal ? '/utilisateurs' : '/utilisateurs?photos=1');
+  const [ongletEdition, choisirEdition] = useState<'profil' | 'mot-de-passe'>('profil');
+  const [enregistrement, enregistrer] = useState(false);
   const [nouveau, ouvrir] = useState(false);
   const [compte, selectionner] = useState<Compte>();
   const [edition, modifier] = useState<Compte>();
   const [sessions, revoquer] = useState<Compte>();
   const [mot, chercher] = useState('');
   const [role, filtrer] = useState(ROLES.find((r) => r === filtreRole) ?? '');
-  const [actifsSeuls, limiter] = useState(actifs);
   return (
     <div className="space-y-4">
-      <nav className="onglets" aria-label="Administration">
+      <nav className="onglets" aria-label={tr("Administration")}>
         <button aria-pressed={!journal} onClick={() => (location.hash = '/utilisateurs')}>
-          Comptes
+          {tr("Comptes")}
         </button>
         <button aria-pressed={journal} onClick={() => (location.hash = '/utilisateurs/journal')}>
-          Journal d’activité
+          {tr("Journal d’activité")}
         </button>
       </nav>
       <Erreur message={comptes.erreur} />
@@ -46,58 +48,51 @@ export default function Utilisateurs({
         <Journal comptes={comptes.data ?? []} initial={acteur} />
       ) : (
         <>
-          <section className="barre">
-            <Recherche nom="Rechercher un utilisateur" valeur={mot} modifier={chercher} />
-            <select
-              className="champ"
-              value={role}
-              onChange={(e) => filtrer(e.target.value)}
-              aria-label="Filtrer par rôle"
-            >
-              <option value="">Tous les rôles</option>
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {libelle(r)}
-                </option>
-              ))}
-            </select>
-            <label className="inline-flex gap-2 items-center text-sm">
-              <input type="checkbox" checked={actifsSeuls} onChange={(e) => limiter(e.target.checked)} />
-              Actifs uniquement
-            </label>
-            <Bouton onClick={() => ouvrir(true)}>
-              <UserPlus size={18} />
-              Nouvel utilisateur
-            </Bouton>
-          </section>
+          <BarreFiltres
+            label={tr("Filtres et actions des utilisateurs")}
+            recherche={{ nom: tr('Rechercher un utilisateur'), valeur: mot, modifier: chercher }}
+            filtres={[{
+              label: tr('Filtrer par rôle'), value: role, onChange: filtrer,
+              options: [{ value: '', label: tr('Tous les rôles') }, ...ROLES.map(value => ({ value, label: libelle(value) }))],
+            }]}
+            reinitialiser={mot || role ? () => { chercher(''); filtrer(''); } : undefined}
+            actions={[{ label: tr('Nouvel utilisateur'), variant: 'primary', icon: <UserPlus className="size-4" />, onClick: () => ouvrir(true) }]}
+          />
           <section className="carte registre">
-            <Table
-              key={mot + role + actifsSeuls}
+            <TableSelection
+              module="Utilisateur" libelle={c => c.nom + ' · ' + c.email} actualiser={comptes.recharger}
+              admissible={c => c.id !== user.id}
+              key={mot + role}
               attente={!comptes.data && !comptes.erreur}
-              colonnes={['Utilisateur', 'Rôle', 'Statut', 'Dernière connexion', '']}
-              lignes={(comptes.data ?? [])
+              fixes={[0]}
+              colonnes={[tr('Photo'), tr('Utilisateur'), tr('Rôle'), tr('Statut'), tr('Dernière connexion'), '']}
+              donnees={(comptes.data ?? [])
+                .map(c => c.id === user.id ? { ...c, nom: user.nom, email: user.email, photo: user.photo } : c)
                 .filter(
                   (c) =>
-                    (!actifsSeuls || c.actif) &&
+                    c.actif &&
                     (!role || c.role === role) &&
                     (c.nom + ' ' + c.email).toLowerCase().includes(mot.toLowerCase()),
-                )
-                .map((c) => [
-                  <div className="grid gap-0.5">
+                )}
+              cellules={(c) => [
+                  <figure className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-(--soft) text-sm font-bold text-(--deep)">
+                    {c.photo
+                      ? <img src={c.photo} alt={tr('Photo de profil') + ' · ' + c.nom} className="size-full rounded-full object-cover" />
+                      : c.nom.slice(0, 2).toUpperCase()}
+                  </figure>,
+                  cellule(c.nom, <div className="grid gap-0.5">
                     <strong>{c.nom}</strong>
                     <small className="text-slate-500">{c.email}</small>
-                  </div>,
+                  </div>),
                   libelle(c.role),
-                  <strong className={c.actif ? 'text-emerald-700' : 'text-slate-500'}>
-                    {c.actif ? 'Actif' : 'Désactivé'}
-                  </strong>,
-                  c.derniere_connexion ? horodatage(c.derniere_connexion) : 'Aucune enregistrée',
+                  cellule(tr('Actif'), <strong className="text-emerald-700">{tr('Actif')}</strong>),
+                  cellule(c.derniere_connexion, c.derniere_connexion ? horodatage(c.derniere_connexion) : tr('Aucune enregistrée')),
                   <div className="flex gap-1">
                     <a
                       href={'#/utilisateurs/journal?acteur=' + c.id}
                       className="outil"
-                      title="Voir l’activité"
-                      aria-label={'Activité de ' + c.nom}
+                      title={tr("Voir l’activité")}
+                      aria-label={tr('Activité de ') + c.nom}
                     >
                       <History size={17} />
                     </a>
@@ -105,113 +100,147 @@ export default function Utilisateurs({
                       <>
                         <button
                           className="outil"
-                          title="Modifier"
-                          aria-label={'Modifier ' + c.nom}
-                          onClick={() => modifier(c)}
+                          title={tr("Modifier le compte et le mot de passe")}
+                          aria-label={tr('Modifier ') + c.nom}
+                          onClick={() => { choisirEdition('profil'); modifier(c); }}
                         >
                           <Pencil size={16} />
                         </button>
-                        {c.actif && (
-                          <button
+                        <button
                             className="outil"
-                            title="Révoquer les sessions"
-                            aria-label={'Révoquer les sessions de ' + c.nom}
+                            title={tr("Révoquer les sessions")}
+                            aria-label={tr('Révoquer les sessions de ') + c.nom}
                             onClick={() => revoquer(c)}
                           >
                             <LogOut size={17} />
-                          </button>
-                        )}
+                        </button>
                         <button
                           className="outil"
-                          title={c.actif ? 'Désactiver' : 'Réactiver'}
-                          aria-label={(c.actif ? 'Désactiver ' : 'Réactiver ') + c.nom}
+                          title={tr('Désactiver')}
+                          aria-label={tr('Désactiver ') + c.nom}
                           onClick={() => selectionner(c)}
                         >
-                          {c.actif ? <UserRoundX size={18} /> : <UserRoundCheck size={18} />}
+                          <UserRoundX size={18} />
                         </button>
                       </>
                     )}
                   </div>,
-                ])}
+                ]}
             />
           </section>
           {sessions && (
             <Confirmer
               danger
-              titre="Révoquer les sessions"
+              titre={tr("Révoquer les sessions")}
               fermer={() => revoquer(undefined)}
-              texte={sessions.nom + ' devra se reconnecter sur tous ses appareils. Son compte restera actif.'}
-              bouton="Révoquer"
+              texte={sessions.nom + tr(' devra se reconnecter sur tous ses appareils. Son compte restera actif.')}
+              bouton={tr("Révoquer")}
               action={async () => {
                 await api('/utilisateurs/' + sessions.id, 'PATCH', { revoquer: true });
-                notifier('Sessions révoquées.');
+                notifier(tr('Sessions révoquées.'));
               }}
             />
           )}
           {edition && (
-            <Modal compacte titre="Modifier le compte" icone={Pencil} fermer={() => modifier(undefined)}>
-              <Formulaire
-                bouton="Enregistrer"
-                apres={() => {
-                  modifier(undefined);
-                  comptes.recharger();
-                }}
-                action={async (v) => {
-                  await api('/utilisateurs/' + edition.id, 'PATCH', {
-                    nom: v.nom,
-                    ...(v.role !== edition.role ? { role: v.role } : {}),
-                  });
-                }}
-              >
-                <Champ label="Nom">
-                  <input
-                    className="champ"
-                    name="nom"
-                    required
-                    defaultValue={edition.nom}
-                    minLength={2}
-                    maxLength={100}
-                  />
-                </Champ>
-                <Champ label="Rôle">
-                  <select name="role" defaultValue={edition.role} className="champ">
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {libelle(r)}
-                      </option>
-                    ))}
-                  </select>
-                </Champ>
-                <p className="col-span-full text-sm text-slate-500">
-                  Un changement de rôle oblige cet utilisateur à se reconnecter.
-                </p>
-              </Formulaire>
+            <Modal compacte titre={tr("Modifier le compte")} icone={Pencil} attente={enregistrement} fermer={() => modifier(undefined)}>
+              <nav className="onglets" aria-label={tr("Modification du compte")}>
+                <button type="button" disabled={enregistrement} aria-pressed={ongletEdition === 'profil'} onClick={() => choisirEdition('profil')}>{tr("Informations et e-mail")}</button>
+                <button type="button" disabled={enregistrement} aria-pressed={ongletEdition === 'mot-de-passe'} onClick={() => choisirEdition('mot-de-passe')}>{tr("Mot de passe")}</button>
+              </nav>
+              {ongletEdition === 'profil' ? (
+                <Formulaire
+    key="profil"
+                  bouton={tr("Enregistrer")}
+                  apres={() => {
+                    modifier(undefined);
+                    comptes.recharger();
+                  }}
+                  action={async (v) => {
+                    enregistrer(true);
+                    try {
+                      await api('/utilisateurs/' + edition.id, 'PATCH', {
+                        nom: v.nom,
+                        email: v.email,
+                        ...(v.role !== edition.role ? { role: v.role } : {}),
+                      });
+                    } finally {
+                      enregistrer(false);
+                    }
+                  }}
+                >
+                  <Champ label={tr("Nom")}>
+                    <input
+                      className="champ"
+                      name="nom"
+                      required
+                      defaultValue={edition.nom}
+                      minLength={2}
+                      maxLength={100}
+                    />
+                  </Champ>
+                  <Champ label={tr("E-mail")}>
+                    <input className="champ" name="email" type="email" autoComplete="off" required defaultValue={edition.email} />
+                  </Champ>
+                  <Champ label={tr("Rôle")}>
+                    <select name="role" defaultValue={edition.role} className="champ">
+                      {ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {libelle(r)}
+                        </option>
+                      ))}
+                    </select>
+                  </Champ>
+                  <p className="col-span-full text-sm text-slate-500">
+                    {tr("Un changement d’e-mail ou de rôle oblige cet utilisateur à se reconnecter.")}
+                  </p>
+                </Formulaire>
+              ) : (
+                <Formulaire
+                  key="mot-de-passe"
+                  bouton={tr("Réinitialiser le mot de passe")}
+                  apres={() => modifier(undefined)}
+                  action={async v => {
+                    if (v.mot_de_passe !== v.confirmation) throw new Error(tr('Les mots de passe ne correspondent pas.'));
+                    enregistrer(true);
+                    try {
+                      await api('/utilisateurs/' + edition.id + '/reinitialiser-mot-de-passe', 'POST', v);
+                      return tr('Mot de passe temporaire enregistré. Transmettez-le à cet utilisateur.');
+                    } finally {
+                      enregistrer(false);
+                    }
+                  }}
+                >
+                  <p className="col-span-full">{tr("Définissez un mot de passe temporaire pour")} {edition.nom} {tr("et transmettez-le personnellement. Ses sessions seront révoquées et il devra choisir un nouveau mot de passe.")}</p>
+                  <Champ label={tr("Mot de passe temporaire")}><input className="champ" name="mot_de_passe" type="password" autoComplete="new-password" minLength={10} maxLength={72} required /></Champ>
+                  <Champ label={tr("Confirmer le mot de passe temporaire")}><input className="champ" name="confirmation" type="password" autoComplete="new-password" minLength={10} maxLength={72} required /></Champ>
+                </Formulaire>
+              )}
             </Modal>
           )}
           {compte && (
             <Confirmer
-              titre={compte.actif ? 'Désactiver le compte' : 'Réactiver le compte'}
-              danger={compte.actif}
+              titre={tr('Désactiver le compte')}
+              danger
               fermer={() => selectionner(undefined)}
               texte={
                 compte.nom +
                 ' (' +
                 compte.email +
                 ') ' +
-                (compte.actif ? 'perdra son accès à LubriStock.' : 'pourra à nouveau se connecter.')
+                tr('perdra son accès à LubriStock.') + ' ' + tr('Son compte sera archivé.')
               }
-              bouton={compte.actif ? 'Désactiver' : 'Réactiver'}
+              bouton={tr('Désactiver')}
               action={async () => {
-                await api('/utilisateurs/' + compte.id, 'PATCH', { actif: !compte.actif });
+                await api('/utilisateurs/' + compte.id, 'PATCH', { actif: false });
                 comptes.recharger();
-                notifier('Accès mis à jour.');
+                notifier(tr('Accès mis à jour.'));
               }}
             />
           )}
           {nouveau && (
-            <Modal titre="Nouvel utilisateur" icone={UserPlus} fermer={() => ouvrir(false)}>
+            <Modal titre={tr("Nouvel utilisateur")} icone={UserPlus} fermer={() => ouvrir(false)}>
               <Formulaire
-                bouton="Créer"
+                bouton={tr("Créer")}
                 apres={() => {
                   ouvrir(false);
                   comptes.recharger();
@@ -220,13 +249,13 @@ export default function Utilisateurs({
                   await api('/utilisateurs', 'POST', v);
                 }}
               >
-                <Champ label="Nom">
+                <Champ label={tr("Nom")}>
                   <input className="champ" name="nom" minLength={2} maxLength={100} required />
                 </Champ>
-                <Champ label="E-mail">
+                <Champ label={tr("E-mail")}>
                   <input className="champ" name="email" type="email" required />
                 </Champ>
-                <Champ label="Rôle">
+                <Champ label={tr("Rôle")}>
                   <select className="champ" name="role" defaultValue="MAGASINIER">
                     {ROLES.map((r) => (
                       <option key={r} value={r}>
@@ -235,7 +264,7 @@ export default function Utilisateurs({
                     ))}
                   </select>
                 </Champ>
-                <Champ label="Mot de passe (10 caractères min.)">
+                <Champ label={tr("Mot de passe temporaire (10 caractères min.)")}>
                   <input
                     className="champ"
                     name="mot_de_passe"

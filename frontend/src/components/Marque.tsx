@@ -1,3 +1,4 @@
+import { tr } from '../i18';
 import { Modal } from './Modal';
 import { useState } from 'react';
 import { Info, MapPin } from 'lucide-react';
@@ -6,7 +7,7 @@ const societe = 'Société Tunisienne de Lubrifiants';
 const site = 'Usine de Bizerte';
 export const jury = import.meta.env.VITE_JURY === '1';
 
-function Logo() {
+export function Logo() {
   return <img className="logo-sotulub" src="/sotulub/logo.png" alt="SOTULUB" width="821" height="829" />;
 }
 
@@ -14,10 +15,10 @@ export function PhotoUsine() {
   return (
     <img
       className="photo-usine"
-      src="/sotulub/usine-bizerte.jpg"
-      width="1920"
-      height="800"
-      alt="Installations industrielles de SOTULUB à Bizerte"
+      src="/sotulub/login-poster.webp"
+      width="640"
+      height="360"
+      alt={tr("Installations industrielles de SOTULUB à Bizerte")}
     />
   );
 }
@@ -28,7 +29,7 @@ export function Identite() {
       <Logo />
       <div>
         <strong>SOTULUB</strong>
-        <p>{societe}</p>
+        <p>{tr(societe)}</p>
       </div>
     </div>
   );
@@ -38,7 +39,7 @@ export function Localisation() {
   return (
     <p className="localisation">
       <MapPin size={17} />
-      {site} · Tunisie
+      {tr(site)} {tr("· Tunisie")}
     </p>
   );
 }
@@ -49,7 +50,7 @@ export default function Marque() {
       <Logo />
       <div>
         Lubri<strong>Stock</strong>
-        <p>{jury ? 'Bizerte · Démo jury' : 'SOTULUB · Bizerte'}</p>
+        <p>{jury ? tr('Bizerte · Démo jury') : tr('SOTULUB · Bizerte')}</p>
       </div>
     </div>
   );
@@ -60,8 +61,8 @@ export function EnteteDocument() {
     <header className="entete-document">
       <Identite />
       <div>
-        <strong>{site}</strong>
-        <p>LubriStock · Projet de fin d’études</p>
+        <strong>{tr(site)}</strong>
+        <p>{tr("LubriStock · Projet de fin d’études")}</p>
       </div>
     </header>
   );
@@ -71,23 +72,21 @@ export function APropos() {
   const [ouvert, ouvrir] = useState(false);
   return (
     <>
-      <button className="a-propos" onClick={() => ouvrir(true)}>
-        <Info size={18} /> À propos du projet
+      <button className="a-propos" title={tr("À propos du projet")} onClick={() => ouvrir(true)}>
+        <Info size={18} /> {tr("À propos du projet")}
       </button>
       {ouvert && (
-        <Modal titre="À propos du projet" icone={Info} compacte lecture fermer={() => ouvrir(false)}>
+        <Modal titre={tr("À propos du projet")} icone={Info} compacte lecture fermer={() => ouvrir(false)}>
           <article className="presentation">
             <PhotoUsine />
             <div className="presentation-texte">
-              <p className="eyebrow">Projet de fin d’études · 2026</p>
+              <p className="eyebrow">{tr("Projet de fin d’études · 2026")}</p>
               <h2 id="titre-projet">LubriStock</h2>
               <p>
-                Ce projet de fin d’études en informatique appliquée à la gestion a été réalisé au sein de l’usine
-                de Bizerte de la {societe} (SOTULUB).
+                {tr("Ce projet de fin d’études en informatique appliquée à la gestion a été réalisé au sein de l’usine de Bizerte de la")} {tr(societe)} (SOTULUB).
               </p>
               <p>
-                L’application permet de suivre les stocks d’huiles et de graisses, les mouvements par lot, les
-                inventaires et les commandes fournisseurs.
+                {tr("L’application permet de suivre les stocks d’huiles et de graisses, les mouvements par lot, les inventaires et les commandes fournisseurs.")}
               </p>
               <Identite />
             </div>

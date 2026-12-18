@@ -1,6 +1,9 @@
+import Archiver, { TableSelection } from '../components/Archiver';
+import { tr } from '../i18';
+import BarreFiltres from '../components/BarreFiltres';
 import { useState } from 'react';
 import { FilePlus2, FileCheck2, Download, RefreshCw } from 'lucide-react';
-import { Bouton, Champ, Erreur, Formulaire, Table } from '../components/ui';
+import { Champ, Erreur, Formulaire, cellule } from '../components/ui';
 import { Modal } from '../components/Modal';
 import { api } from '../api';
 import { useApi, dinars, jour, qte, exporterCsv } from '../lib';
@@ -8,6 +11,8 @@ import type { Produit, Fournisseur } from '../types';
 
 const etats = { OUVERT: 'À examiner', ACCEPTE: 'Validé', REFUSE: 'Refusé', EXPIRE: 'Expiré' };
 type Offre = {
+  archive: boolean;
+  autre_valideur: boolean;
   id: number;
   reference: string;
   produit_id: number;
@@ -23,11 +28,11 @@ type Offre = {
   decideur: { nom: string } | null;
   decision_at: string | null;
 };
-type Props = { produits: Produit[]; fournisseurs: Fournisseur[]; recharger: () => void };
+type Props = { edition: boolean; produits: Produit[]; fournisseurs: Fournisseur[]; recharger: () => void };
 const cle = (o: Offre) => o.produit_id + '-' + o.quantite;
 const montant = (o: Offre) => o.quantite * o.prix_unitaire;
 
-export default function Devis({ produits, fournisseurs, recharger }: Props) {
+export default function Devis({ edition, produits, fournisseurs, recharger }: Props) {
   const liste = useApi<Offre[]>('/devis', true);
   const [filtre, filtrer] = useState('');
   const [statut, etat] = useState('');
@@ -41,7 +46,7 @@ export default function Devis({ produits, fournisseurs, recharger }: Props) {
   const libelle = (o: Offre) =>
     articles.get(o.produit_id)?.code + ' · ' + qte(o.quantite, articles.get(o.produit_id)?.unite_base ?? 'L');
   const vendeur = (o: Offre) => societes.get(o.fournisseur_id)?.nom;
-  const offres = liste.data ?? [];
+  const offres = (liste.data ?? []).filter(o => !o.archive);
   const groupes = new Map(offres.map((o) => [cle(o), libelle(o)]));
   const lignes = offres.filter((o) => (!filtre || cle(o) === filtre) && (!statut || o.statut === statut));
   if (filtre)
@@ -59,137 +64,95 @@ export default function Devis({ produits, fournisseurs, recharger }: Props) {
   };
   return (
     <section className="space-y-3">
-      <div className="barre filtres-devis">
-        <select
-          className="champ"
-          aria-label="Comparer les devis"
-          value={filtre}
-          onChange={(e) => filtrer(e.target.value)}
-        >
-          <option value="">Tous les produits et quantités</option>
-          {[...groupes].map(([k, nom]) => (
-            <option value={k} key={k}>
-              {nom}
-            </option>
-          ))}
-        </select>
-        <select
-          className="champ"
-          aria-label="État des devis"
-          value={statut}
-          onChange={(e) => etat(e.target.value)}
-        >
-          <option value="">Tous les états</option>
-          {Object.entries(etats).map(([k, nom]) => (
-            <option value={k} key={k}>
-              {nom}
-            </option>
-          ))}
-        </select>
-        <button className="outil" aria-label="Actualiser les devis" onClick={liste.recharger}>
-          <RefreshCw />
-        </button>
-        <Bouton
-          secondaire
-          disabled={!lignes.length}
-          onClick={() =>
-            exporterCsv(
-              'devis',
-              lignes.map((o) => ({
-                Devis: o.reference,
-                Fournisseur: vendeur(o),
-                Produit: articles.get(o.produit_id)?.code,
-                Quantité: o.quantite,
-                Unité: articles.get(o.produit_id)?.unite_base,
-                'Prix unitaire TND': o.prix_unitaire,
-                'Montant TND': +montant(o).toFixed(3),
-                'Délai en jours': o.delai_jours,
-                Validité: jour(o.validite),
-                Statut: etats[o.statut],
-                Bon: o.commande ? 'BC-' + o.commande.id : '',
-                Motif: o.motif_refus,
-              })),
-            )
-          }
-        >
-          <Download size={16} />
-          Exporter
-        </Bouton>
-        <Bouton
-          onClick={() => {
-            produit(filtre.split('-')[0]);
-            fournisseur('');
-            creer(true);
-          }}
-        >
-          <FilePlus2 size={16} />
-          Nouveau devis
-        </Bouton>
-      </div>
+      <BarreFiltres
+        label={tr("Filtres et actions des devis")}
+        filtres={[
+          { label: tr('Comparer les devis'), value: filtre, onChange: filtrer, hasSearch: true, options: [
+            { value: '', label: tr('Tous les produits et quantités') }, ...[...groupes].map(([value, label]) => ({ value, label })),
+          ] },
+          { label: tr('État des devis'), value: statut, onChange: etat, options: [
+            { value: '', label: tr('Tous les états') }, ...Object.entries(etats).map(([value, label]) => ({ value, label: tr(label) })),
+          ] },
+        ]}
+        reinitialiser={filtre || statut ? () => { filtrer(''); etat(''); } : undefined}
+        actions={[
+          { label: tr('Actualiser les devis'), icon: <RefreshCw className="size-4" />, isIconOnly: true, tooltip: tr('Actualiser'), onClick: liste.recharger },
+          { label: tr('Exporter'), icon: <Download className="size-4" />, isDisabled: !lignes.length, onClick: () => exporterCsv('devis', lignes.map(o => ({
+            Devis: o.reference, Fournisseur: vendeur(o), Produit: articles.get(o.produit_id)?.code, Quantité: o.quantite,
+            Unité: articles.get(o.produit_id)?.unite_base, 'Prix unitaire TND': o.prix_unitaire, 'Montant TND': +montant(o).toFixed(3),
+            'Délai en jours': o.delai_jours, Validité: jour(o.validite), Statut: tr(etats[o.statut]), Bon: o.commande ? 'BC-' + o.commande.id : '', Motif: o.motif_refus,
+          }))) },
+          edition && { label: tr('Nouveau devis'), variant: 'primary', icon: <FilePlus2 className="size-4" />, onClick: () => { produit(filtre.split('-')[0]); fournisseur(''); creer(true); } },
+        ]}
+      />
       <Erreur message={liste.erreur} />
       {comparaison ? (
         <div className="comparatif-achats">
           <div>
-            <small>Prix le plus bas</small>
+            <small>{tr("Prix le plus bas")}</small>
             <strong>
               {dinars(options[0].prix_unitaire)} /{' '}
               {articles.get(options[0].produit_id)?.unite_base === 'KG' ? 'kg' : 'L'}
             </strong>
           </div>
           <div>
-            <small>Écart entre les offres</small>
+            <small>{tr("Écart entre les offres")}</small>
             <strong>{dinars(montant(options[options.length - 1]) - montant(options[0]))}</strong>
           </div>
           <div>
-            <small>Délai le plus court</small>
-            <strong>{Math.min(...options.map((o) => o.delai_jours))} j</strong>
+            <small>{tr("Délai le plus court")}</small>
+            <strong>{Math.min(...options.map((o) => o.delai_jours))} {tr("j")}</strong>
           </div>
         </div>
       ) : (
         <p className="text-sm text-slate-500">
-          Sélectionnez un produit et une quantité pour comparer les offres encore valides.
+          {tr("Sélectionnez un produit et une quantité pour comparer les offres encore valides.")}
         </p>
       )}
       <section className="carte registre">
-        <Table
+        <TableSelection
+          module="Devis" libelle={o => o.reference} actualiser={liste.recharger} admissible={o => o.statut === 'ACCEPTE'}
           attente={!liste.data && !liste.erreur}
           key={filtre + statut}
-          vide="Aucun devis pour cette sélection"
-          colonnes={['Devis', 'Fournisseur', 'Produit', 'Prix unitaire', 'Montant', 'Délai', 'État', '']}
-          lignes={lignes.map((o) => [
-            <div className="grid">
+          vide={tr("Aucun devis pour cette sélection")}
+          colonnes={[tr('Devis'), tr('Fournisseur'), tr('Produit'), tr('Prix unitaire'), tr('Montant'), tr('Délai'), tr('État'), '']}
+          donnees={lignes}
+          cellules={(o) => [
+            cellule(o.reference, <div className="grid">
               <strong>{o.reference}</strong>
-              <small>Validité · {jour(o.validite)}</small>
-            </div>,
+              <small>{tr("Validité ·")} {jour(o.validite)}</small>
+            </div>),
             vendeur(o),
             libelle(o),
-            dinars(o.prix_unitaire),
-            <strong>{dinars(montant(o))}</strong>,
-            o.delai_jours + ' j',
-            o.commande ? 'BC-' + o.commande.id : etats[o.statut],
-            <button className="lien" onClick={() => examiner(o)}>
-              {o.statut === 'OUVERT' ? 'Examiner' : 'Détails'}
-            </button>,
-          ])}
+            cellule(o.prix_unitaire, dinars(o.prix_unitaire)),
+            cellule(montant(o), <strong>{dinars(montant(o))}</strong>),
+            cellule(o.delai_jours, o.delai_jours + tr(' j')),
+            o.commande ? 'BC-' + o.commande.id : tr(etats[o.statut]),
+            <section className="flex items-center gap-2"><button className="lien" onClick={() => examiner(o)}>
+              {edition && o.statut === 'OUVERT' ? tr('Examiner') : tr('Détails')}
+            </button>
+                  {o.statut === 'ACCEPTE' && <Archiver module="Devis" id={o.id} libelle={o.reference} actualiser={liste.recharger} />}
+                </section>,
+          ]}
         />
       </section>
       {creation && (
-        <Modal titre="Nouveau devis" icone={FilePlus2} fermer={() => creer(false)}>
+        <Modal titre={tr("Nouveau devis")} icone={FilePlus2} fermer={() => creer(false)}>
           <Formulaire
-            bouton="Enregistrer"
+            bouton={tr("Enregistrer")}
             action={async (v) => {
               await api('/devis', 'POST', v);
               filtrer(v.produit_id + '-' + Number(v.quantite));
               etat('');
               liste.recharger();
               creer(false);
-              return 'Devis enregistré.';
+              return tr('Devis enregistré.');
             }}
           >
-            <Champ label="Référence">
+            <Champ label={tr("Référence")}>
               <input className="champ" name="reference" maxLength={60} required />
             </Champ>
-            <Champ label="Fournisseur">
+            <Champ label={tr("Fournisseur")}>
               <select
                 className="champ"
                 name="fournisseur_id"
@@ -197,15 +160,15 @@ export default function Devis({ produits, fournisseurs, recharger }: Props) {
                 value={fid}
                 onChange={(e) => fournisseur(e.target.value)}
               >
-                <option value="">Choisir…</option>
-                {fournisseurs.map((f) => (
+                <option value="">{tr("Choisir…")}</option>
+                {fournisseurs.filter(f => f.actif).map((f) => (
                   <option value={f.id} key={f.id}>
                     {f.nom}
                   </option>
                 ))}
               </select>
             </Champ>
-            <Champ label="Produit">
+            <Champ label={tr("Produit")}>
               <select
                 className="champ"
                 required
@@ -213,7 +176,7 @@ export default function Devis({ produits, fournisseurs, recharger }: Props) {
                 value={pid}
                 onChange={(e) => produit(e.target.value)}
               >
-                <option value="">Choisir…</option>
+                <option value="">{tr("Choisir…")}</option>
                 {produits
                   .filter((p) => p.actif)
                   .map((p) => (
@@ -223,7 +186,7 @@ export default function Devis({ produits, fournisseurs, recharger }: Props) {
                   ))}
               </select>
             </Champ>
-            <Champ label={'Quantité ' + (articles.get(+pid)?.unite_base ?? '')}>
+            <Champ label={tr('Quantité ') + (articles.get(+pid)?.unite_base ?? '')}>
               <input
                 type="number"
                 min=".001"
@@ -235,10 +198,10 @@ export default function Devis({ produits, fournisseurs, recharger }: Props) {
                 required
               />
             </Champ>
-            <Champ label="Prix / unité (TND)">
+            <Champ label={tr("Prix / unité (TND)")}>
               <input type="number" min="0" step=".001" name="prix_unitaire" className="champ" required />
             </Champ>
-            <Champ label="Délai en jours">
+            <Champ label={tr("Délai en jours")}>
               <input
                 key={fid}
                 type="number"
@@ -250,7 +213,7 @@ export default function Devis({ produits, fournisseurs, recharger }: Props) {
                 defaultValue={societes.get(+fid)?.delai_livraison_jours}
               />
             </Champ>
-            <Champ label="Valable jusqu’au">
+            <Champ label={tr("Valable jusqu’au")}>
               <input
                 type="date"
                 name="validite"
@@ -263,21 +226,22 @@ export default function Devis({ produits, fournisseurs, recharger }: Props) {
         </Modal>
       )}
       {choix && (
-        <Modal compacte titre={'Devis ' + choix.reference} icone={FileCheck2} fermer={fermer}>
+        <Modal compacte titre={tr('Devis ') + choix.reference} icone={FileCheck2} fermer={fermer}>
           <p>
             <strong>{vendeur(choix)}</strong> · {libelle(choix)}
           </p>
           <p className="my-2">
-            {dinars(choix.prix_unitaire)} par unité · Délai de {choix.delai_jours} j
+            {dinars(choix.prix_unitaire)} {tr("par unité · Délai de")} {choix.delai_jours} {tr("j")}
           </p>
           <p>
-            Valable jusqu’au {jour(choix.validite)} · Saisi par {choix.createur.nom}
+            {tr("Valable jusqu’au")} {jour(choix.validite)} {tr("· Saisi par")} {choix.createur.nom}
           </p>
-          <h3 className="section-form my-3">Total · {dinars(montant(choix))}</h3>
-          {choix.statut === 'OUVERT' ? (
+          <h3 className="section-form my-3">{tr("Total ·")} {dinars(montant(choix))}</h3>
+          {edition && choix.statut === 'OUVERT' ? (
             <Formulaire
               danger={refus}
-              bouton={refus ? 'Confirmer le refus' : 'Valider la commande'}
+              bloque={choix.autre_valideur && !refus}
+              bouton={refus ? tr('Confirmer le refus') : tr('Valider la commande')}
               action={async (v) => {
                 const r = await api<{ commande_id: number | null }>(
                   '/devis/' + choix.id + '/decision',
@@ -288,31 +252,31 @@ export default function Devis({ produits, fournisseurs, recharger }: Props) {
                 liste.recharger();
                 recharger();
                 return r.commande_id
-                  ? 'Bon BC-' + r.commande_id + ' créé. Aucun envoi automatique.'
-                  : 'Devis refusé.';
+                  ? tr('Bon BC-') + r.commande_id + tr(' créé. Aucun envoi automatique.')
+                  : tr('Devis refusé.');
               }}
             >
               <label className="col-span-full flex items-center gap-2">
                 <input type="checkbox" checked={refus} onChange={(e) => refuser(e.target.checked)} />
-                Refuser ce devis
+                {tr("Refuser ce devis")}
               </label>
               {refus ? (
                 <div className="col-span-full">
-                  <Champ label="Motif du refus">
+                  <Champ label={tr("Motif du refus")}>
                     <input className="champ" name="motif" required minLength={3} maxLength={300} />
                   </Champ>
                 </div>
               ) : (
                 <p className="col-span-full">
-                  La validation crée un seul bon interne pour ce devis. Les autres offres restent ouvertes.
+                  {choix.autre_valideur ? tr('Un autre gestionnaire doit valider ce devis.') : tr("La validation crée un seul bon interne pour ce devis. Les autres offres restent ouvertes.")}
                 </p>
               )}
             </Formulaire>
           ) : (
             <p>
-              {etats[choix.statut]}
+              {tr(etats[choix.statut])}
               {choix.commande && ' · BC-' + choix.commande.id}
-              {choix.decideur && ' par ' + choix.decideur.nom + ' le ' + jour(choix.decision_at)}
+              {choix.decideur && tr(' par ') + choix.decideur.nom + tr(' le ') + jour(choix.decision_at)}
               {choix.motif_refus && ' · ' + choix.motif_refus}
             </p>
           )}

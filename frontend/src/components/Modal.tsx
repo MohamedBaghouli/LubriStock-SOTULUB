@@ -1,9 +1,18 @@
-import { createContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { tr } from '../i18';
+import { createContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '@astryxdesign/core/Dialog';
-import { HStack } from '@astryxdesign/core/HStack';
-import { CheckCircle2, CircleHelp, X, type LucideIcon } from 'lucide-react';
+import { X, type LucideIcon } from 'lucide-react';
+import { toast, Toaster } from 'sonner';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from './ui/alert-dialog';
 
-export const ContexteModal = createContext<{ fermer: () => void; bloquer: (v: boolean) => void } | null>(null);
+export const ContexteModal = createContext<{
+  fermer: () => void;
+  bloquer: (v: boolean) => void;
+  envoi: boolean;
+} | null>(null);
 
 type Props = {
   titre: string;
@@ -35,11 +44,11 @@ export function Modal({ titre, icone: Icon, fermer, children, lecture, compacte,
         <header className="titre-modal no-print">
           <Icon aria-hidden="true" />
           <h2 id={id}>{titre}</h2>
-          <button type="button" className="outil" disabled={verrou} onClick={fermer} aria-label="Fermer">
+          <button type="button" className="outil" disabled={verrou} onClick={fermer} aria-label={tr("Fermer")}>
             <X />
           </button>
         </header>
-        <ContexteModal.Provider value={{ fermer, bloquer }}>{children}</ContexteModal.Provider>
+        <ContexteModal.Provider value={{ fermer, bloquer, envoi }}>{children}</ContexteModal.Provider>
       </section>
     </Dialog>
   );
@@ -62,67 +71,88 @@ export function Confirmer({
 }) {
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState('');
+  const verrou = useRef(false);
+  const ancrage = useRef<HTMLElement>(null);
+  const [container, definirContainer] = useState<HTMLElement | null>(null);
+  const [declencheur] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => {
+    // Le portail doit rester dans la couche du dialogue natif qui contient le formulaire.
+    definirContainer(ancrage.current?.closest('dialog') ?? document.body);
+  }, []);
   async function valider() {
-    if (envoi) return;
+    if (verrou.current) return;
+    verrou.current = true;
     setEnvoi(true);
+    setErreur('');
     try {
       await action();
       fermer();
     } catch (e) {
       setErreur((e as Error).message);
+    } finally {
+      verrou.current = false;
       setEnvoi(false);
     }
   }
   return (
-    <Modal titre={titre} icone={CircleHelp} fermer={fermer} compacte attente={envoi}>
-      <p>{texte}</p>
-      {erreur && <p role="alert">{erreur}</p>}
-      <footer className="pied-modal">
-        <HStack gap={2} hAlign="end">
-          <button className="btn btn-2" disabled={envoi} onClick={fermer}>
-            Retour
-          </button>
-          <button className={danger ? 'btn suppression' : 'btn'} disabled={envoi} onClick={valider}>
-            {envoi ? 'En cours…' : bouton}
-          </button>
-        </HStack>
-      </footer>
-    </Modal>
+    <>
+      <section hidden ref={ancrage} />
+      {container && (
+        <AlertDialog open onOpenChange={open => { if (!open && !verrou.current) fermer(); }}>
+          <AlertDialogContent
+            className="confirmation-action"
+            container={container}
+            aria-busy={envoi}
+            onEscapeKeyDown={e => {
+              e.stopPropagation();
+              if (verrou.current) e.preventDefault();
+            }}
+            onCloseAutoFocus={e => {
+              e.preventDefault();
+              if (declencheur?.isConnected) declencheur.focus();
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>{titre}</AlertDialogTitle>
+              <AlertDialogDescription>{texte}</AlertDialogDescription>
+            </AlertDialogHeader>
+            {erreur && <p role="alert">{tr(erreur)}</p>}
+            <AlertDialogFooter>
+              <AlertDialogCancel type="button" className="btn btn-2" disabled={envoi}>
+                {tr("Annuler")}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                type="button"
+                variant={danger ? 'destructive' : 'default'}
+                className={danger ? 'btn suppression' : 'btn'}
+                disabled={envoi}
+                onClick={e => { e.preventDefault(); void valider(); }}
+              >
+                {envoi ? tr('En cours…') : bouton}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+    </>
   );
 }
 
-const messages = new EventTarget();
 export function notifier(message: string) {
   window.dispatchEvent(new Event('stock-modifie'));
-  messages.dispatchEvent(new CustomEvent('succes', { detail: message }));
+  toast.success(message);
 }
 
-export function Notifications() {
-  const [message, setMessage] = useState('');
-  useEffect(() => {
-    let timer: number;
-    function afficher(e: Event) {
-      setMessage((e as CustomEvent<string>).detail);
-      clearTimeout(timer);
-      timer = window.setTimeout(() => setMessage(''), 5500);
-    }
-    messages.addEventListener('succes', afficher);
-    return () => {
-      clearTimeout(timer);
-      messages.removeEventListener('succes', afficher);
-    };
-  }, []);
+export function Notifications({ sombre }: { sombre: boolean }) {
   return (
-    <output className="notification no-print" aria-live="polite">
-      {message && (
-        <>
-          <CheckCircle2 size={20} />
-          {message}
-          <button type="button" aria-label="Masquer le message" onClick={() => setMessage('')}>
-            <X size={18} />
-          </button>
-        </>
-      )}
-    </output>
+    <Toaster
+      className="notifications no-print"
+      theme={sombre ? 'dark' : 'light'}
+      position="bottom-right"
+      duration={5500}
+      closeButton
+      containerAriaLabel={tr("Notifications de traitement")}
+      toastOptions={{ closeButtonAriaLabel: tr('Masquer le message') }}
+    />
   );
 }

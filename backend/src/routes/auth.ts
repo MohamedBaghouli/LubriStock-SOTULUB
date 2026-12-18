@@ -1,4 +1,4 @@
-import type { Role } from '@prisma/client';
+import { Prisma, type Role } from '@prisma/client';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -48,7 +48,7 @@ authRoutes.post(
       subject: String(u.id),
       expiresIn: '8h',
     });
-    res.json({ token, user: { id: u.id, nom: u.nom, role: u.role } });
+    res.json({ token, user: { id: u.id, nom: u.nom, role: u.role, email: u.email, changement_mdp_requis: u.changement_mdp_requis, photo: u.photo } });
   }),
 );
 
@@ -71,10 +71,11 @@ const role = z.enum(['ADMIN', 'GESTIONNAIRE_STOCK', 'MAGASINIER', 'MAINTENANCE']
 authRoutes.get(
   '/utilisateurs',
   authentifier,
-  autoriser(),
-  h(async (_req, res) => {
+  autoriser('ADMIN'),
+  h(async (req, res) => {
+    const photos = req.query.photos === '1';
     const [comptes, acces] = await Promise.all([
-      prisma.utilisateur.findMany({ select, orderBy: { nom: 'asc' } }),
+      prisma.utilisateur.findMany({ select: { ...select, photo: photos }, orderBy: { nom: 'asc' } }),
       prisma.journal.groupBy({
         by: ['acteur_id'],
         where: { domaine: 'Connexion', action: 'Connexion réussie' },
@@ -82,20 +83,20 @@ authRoutes.get(
       }),
     ]);
     const derniers = new Map(acces.map((a) => [a.acteur_id, a._max.date]));
-    res.json(comptes.map((c) => ({ ...c, derniere_connexion: derniers.get(c.id) ?? null })));
+    res.set('Cache-Control', 'no-store').json(comptes.map((c) => ({ ...c, derniere_connexion: derniers.get(c.id) ?? null })));
   }),
 );
 authRoutes.post(
   '/utilisateurs',
   authentifier,
-  autoriser(),
+  autoriser('ADMIN'),
   h(async (req, res) => {
     const d = z
       .object({
         nom: z.string().trim().min(2).max(100),
         email: z.string().email(),
         role,
-        mot_de_passe: z.string().min(10),
+        mot_de_passe: z.string().min(10).max(72).refine(v => Buffer.byteLength(v, 'utf8') <= 72, 'Mot de passe limité à 72 octets.'),
       })
       .parse(req.body);
     const hash = await bcrypt.hash(d.mot_de_passe, 12);
@@ -109,14 +110,31 @@ authRoutes.post(
     );
   }),
 );
+authRoutes.post('/utilisateurs/desactiver', authentifier, autoriser('ADMIN'), h(async (req, res) => {
+  const { ids } = z.object({ ids: z.array(z.number().int().positive().max(2147483647)).min(1).max(50) }).strict().parse(req.body);
+  if (ids.includes(req.user.id)) throw new ErreurMetier('Vous ne pouvez pas modifier votre propre compte');
+  await operation(req.user.id, async tx => {
+    await tx.$queryRaw`SELECT id FROM "Utilisateur" WHERE id IN (${Prisma.join([req.user.id, ...ids])}) ORDER BY id FOR UPDATE`;
+    const auteur = await tx.utilisateur.findUniqueOrThrow({ where: { id: req.user.id } });
+    if (!auteur.actif || auteur.role !== 'ADMIN' || auteur.session_version !== req.authVersion)
+      throw new ErreurMetier('Accès révoqué', 403);
+    const resultat = await tx.utilisateur.updateMany({
+      where: { id: { in: ids }, actif: true }, data: { actif: false, session_version: { increment: 1 } },
+    });
+    if (resultat.count !== ids.length) throw new ErreurMetier('Sélection indisponible. Actualisez la liste.', 409);
+  });
+  res.json({ ok: true });
+}));
+
 authRoutes.patch(
   '/utilisateurs/:id',
   authentifier,
-  autoriser(),
+  autoriser('ADMIN'),
   h(async (req, res) => {
     const id = z.coerce.number().int().positive().max(2147483647).parse(req.params.id);
     const d = z
       .object({
+        email: z.string().trim().email().transform(v => v.toLowerCase()).optional(),
         actif: z.boolean().optional(),
         role: role.optional(),
         nom: z.string().trim().min(2).max(100).optional(),
@@ -133,7 +151,8 @@ authRoutes.patch(
       if (!auteur.actif || auteur.role !== 'ADMIN') throw new ErreurMetier('Accès révoqué', 403);
       const actuel = await tx.utilisateur.findUniqueOrThrow({ where: { id }, select });
       const { revoquer, ...modifications } = d;
-      const invalider = revoquer || d.actif === false || (d.role && d.role !== actuel.role);
+      const invalider = revoquer || d.actif === false || (d.role && d.role !== actuel.role)
+        || (d.email !== undefined && d.email !== actuel.email);
       return tx.utilisateur.update({
         where: { id },
         data: { ...modifications, ...(invalider ? { session_version: { increment: 1 } } : {}) },

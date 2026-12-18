@@ -1,3 +1,5 @@
+import { prixVisible, stockVisible } from '../services/visibilite';
+import { avecArchivage, exigerActif, verifierRetrait } from '../services/archives';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, operation } from '../db';
@@ -33,16 +35,23 @@ function lireProduit(body: unknown) {
   return d;
 }
 
-catalogueRoutes.get('/produits', h(async (_req, res) => res.json(await listerProduits())));
+catalogueRoutes.get('/produits', h(async (req, res) => {
+  const produits = (await listerProduits()).map(p => prixVisible(req.user.role, p));
+  res.json(req.query.archivage === '1' ? await avecArchivage('Produit', req.user.role, produits) : produits);
+}));
 // Modifier les pièces du catalogue sans réécrire les seuils ni les tarifs.
 catalogueRoutes.put('/produits/:id/documents', autoriser('GESTIONNAIRE_STOCK'), h(async (req,res) => {
   const data = produit.pick({fds_url:true, ft_url:true, fds_revision:true}).strict().parse(req.body);
   if (data.fds_revision && !data.fds_url) throw new ErreurMetier('Indiquez le lien de la fiche de sécurité ou effacez sa date de révision.');
-  await operation(req.user.id, tx => tx.produit.update({ where:{id:id(req.params.id)},data }));
+  await operation(req.user.id, tx => tx.produit.update({ where:{id:id(req.params.id),actif:true},data }));
   res.json({ok:true});
 }));
 catalogueRoutes.post('/produits', autoriser('GESTIONNAIRE_STOCK'), h(async (req, res) => {
-  res.status(201).json(await operation(req.user.id, tx => tx.produit.create({ data: lireProduit(req.body) })));
+  res.status(201).json(await operation(req.user.id, async tx => {
+    const data = lireProduit(req.body);
+    await exigerActif(tx, 'Fournisseur', data.fournisseur_id);
+    return tx.produit.create({ data });
+  }));
 }));
 catalogueRoutes.put('/produits/:id', autoriser('GESTIONNAIRE_STOCK'), h(async (req, res) => {
   const d = lireProduit(req.body);
@@ -50,12 +59,11 @@ catalogueRoutes.put('/produits/:id', autoriser('GESTIONNAIRE_STOCK'), h(async (r
   const resultat = await operation(req.user.id, async tx=>{
     await tx.$queryRaw`SELECT id FROM "Produit" WHERE id = ${pid} FOR UPDATE`;
     const actuel = await tx.produit.findUniqueOrThrow({ where: { id: pid }, include: { _count: { select: { lots: true, commandes: true, devis:true, demandes: true, interventions: true } } } });
+    if (!actuel.actif) throw new ErreurMetier('Produit désactivé.',409);
+    await exigerActif(tx, 'Fournisseur', d.fournisseur_id);
+    if (!d.actif) await verifierRetrait(tx,'Produit',pid);
     if (actuel.unite_base !== d.unite_base && Object.values(actuel._count).some(Boolean))
       throw new ErreurMetier("L’unité de ce produit est déjà utilisée.", 409);
-    if (!d.actif && await tx.intervention.count({where: {produit_id: pid, statut: 'PLANIFIEE'}}))
-      throw new ErreurMetier('Ce produit est utilisé dans le planning de maintenance.',409);
-    if (!d.actif && await tx.demande.count({where: {produit_id: pid, statut: {in: ['APPROUVEE','PRETE']}}}))
-      throw new ErreurMetier('Des demandes sont réservées pour ce produit.', 409);
     return tx.produit.update({ where: { id: pid }, data: d });
   });
   res.json(resultat);
@@ -66,25 +74,30 @@ const fournisseur = z.object({
   email: z.preprocess(vide, z.string().email().nullish()),
   delai_livraison_jours: z.coerce.number().int().min(0),
 });
-catalogueRoutes.get('/fournisseurs', h(async (_req, res) => res.json(await prisma.fournisseur.findMany({ orderBy: { nom: 'asc' } }))));
+catalogueRoutes.get('/fournisseurs', autoriser('ADMIN', 'GESTIONNAIRE_STOCK', 'MAGASINIER'), h(async (req, res) => {
+  const fournisseurs = await prisma.fournisseur.findMany({
+    orderBy: { nom: 'asc' },
+  });
+  res.json(req.query.archivage === '1' ? await avecArchivage('Fournisseur', req.user.role, fournisseurs) : fournisseurs);
+}));
 catalogueRoutes.post('/fournisseurs', autoriser('GESTIONNAIRE_STOCK'), h(async (req, res) => {
   res.status(201).json(await operation(req.user.id, tx => tx.fournisseur.create({ data: fournisseur.parse(req.body) })));
 }));
 catalogueRoutes.put('/fournisseurs/:id', autoriser('GESTIONNAIRE_STOCK'), h(async (req, res) => {
-  res.json(await operation(req.user.id, tx => tx.fournisseur.update({ where: { id: id(req.params.id) }, data: fournisseur.parse(req.body) })));
+  res.json(await operation(req.user.id, tx => tx.fournisseur.update({ where: { id: id(req.params.id), actif: true }, data: fournisseur.parse(req.body) })));
 }));
 
-catalogueRoutes.get('/references', h(async (_req, res) => {
+catalogueRoutes.get('/references', h(async (req, res) => {
   const [conditionnements, emplacements, equipements] = await Promise.all([
     prisma.conditionnement.findMany({ orderBy: { id: 'asc' } }),
     prisma.emplacement.findMany({ orderBy: { code: 'asc' } }),
-    prisma.equipement.findMany({ orderBy: { code: 'asc' } }),
+    prisma.equipement.findMany({ where: { actif: true }, orderBy: { code: 'asc' } }),
   ]);
   res.json({
     conditionnements: conditionnements.map((c) => ({ ...c, contenance: Number(c.contenance) })),
     emplacements: emplacements.map((e) => ({ ...e, capacite: Number(e.capacite) })),
-    equipements,
+    equipements: req.query.archivage === '1' ? await avecArchivage('Equipement', req.user.role, equipements) : equipements,
   });
 }));
 
-catalogueRoutes.get('/stocks', h(async (_req, res) => res.json(await listerStocks())));
+catalogueRoutes.get('/stocks', h(async (req, res) => res.json((await listerStocks()).map(s => stockVisible(req.user.role, s)))));
